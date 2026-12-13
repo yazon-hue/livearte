@@ -68,7 +68,21 @@ You need these accounts. Each step says exactly what to copy where.
 - Secrets live only in Railway variables and your password manager. **Never in git.** `.env` is git-ignored, and a lint rule rejects hardcoded API keys.
 - To rotate a secret: change it in Railway; the service restarts with the new value.
 
-## 7. Known limits at this stage
+## 7. Business rules and safety nets (M1)
+
+- **Changing a rule** (threshold, discount floor, approval expiry, AI cap, exchange rate): until the dashboard Settings page exists (M7), edit the `policy_settings` table with Railway's database query tab, e.g.
+
+  ```sql
+  update policy_settings set value = '150000', updated_at = now() where key = 'approval_threshold_pence';
+  ```
+
+  The application and the database trigger both read the new value straight away.
+- **Pausing an agent:** `update agent_config set enabled = false, paused_reason = 'owner' where agent = 'sales';`. An agent that hits its daily spend cap pauses itself and opens an escalation.
+- **Escalations** (`escalations` table, status `open`) are the things waiting for you: dead-lettered tasks, failed deliveries, stuck projects, paused agents. While one is open, it is never raised a second time.
+- **Lapsed approvals:** requests over £1,000 that you don't answer within 72 hours lapse as "not pursued". They are never auto-approved.
+- **The audit log is permanent.** The database refuses any edit or deletion.
+
+## 8. Known limits at this stage
 
 - Until M7, the dashboard uses a single password (HTTP Basic over HTTPS). M7 replaces it with passkey sign-in.
 - The QA runner service arrives with M3, when it has real checks to run.

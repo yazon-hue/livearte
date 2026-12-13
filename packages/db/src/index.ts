@@ -6,6 +6,9 @@ import * as schema from "./schema";
 export { schema };
 export { runMigrations } from "./migrate";
 export type Db = PostgresJsDatabase<typeof schema>;
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+/** Anything that can run queries: the pool or an open transaction. */
+export type Executor = Db | Tx;
 
 export interface DbHandle {
   db: Db;

@@ -10,11 +10,17 @@ export interface ScheduledJob {
 }
 
 /**
- * M0 has one schedule: the heartbeat. Later milestones add discovery (07:00),
- * outreach windows, follow-ups, the watchdog and the daily report here.
+ * Later milestones add discovery (07:00), outreach windows, follow-ups and the
+ * daily report here.
  */
 export const SCHEDULES: ScheduledJob[] = [
   { name: "system.heartbeat", cron: "* * * * *", description: "Record worker liveness and ping the external monitor" },
+  { name: "system.outbox", cron: "* * * * *", description: "Deliver pending external effects (emails, notifications)" },
+  {
+    name: "system.watchdog",
+    cron: "*/5 * * * *",
+    description: "Reclaim tasks from dead workers, lapse expired approvals, escalate stuck projects",
+  },
 ];
 
 export async function registerSchedules(boss: PgBoss): Promise<void> {

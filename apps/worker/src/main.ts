@@ -1,8 +1,11 @@
+import { hostname } from "node:os";
 import { PgBoss } from "pg-boss";
 import { z } from "zod";
 import { baseEnvSchema, captureError, createLogger, initSentry, loadEnv, pingHeartbeat } from "@livearte/config";
 import { createDb, recordHeartbeat } from "@livearte/db";
+import { flushOutbox, raiseEscalation, runWatchdog, seedAgentConfig, type OutboxHandler } from "@livearte/core";
 import { registerSchedules } from "./jobs";
+import { startDispatcher, type TaskHandler } from "./dispatcher";
 
 const env = loadEnv(
   baseEnvSchema.extend({
@@ -10,11 +13,23 @@ const env = loadEnv(
   }),
 );
 const version = process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? "dev";
+const workerId = `${hostname()}:${process.pid}`;
 const log = createLogger("worker", env.LOG_LEVEL);
 initSentry({ dsn: env.SENTRY_DSN, service: "worker", environment: env.NODE_ENV });
 
 const { db, close } = createDb(env.DATABASE_URL);
 const startedAt = new Date();
+
+/**
+ * Outbox delivery per kind. Empty in M1: email (Postmark) and owner notifications
+ * (Telegram) arrive in M4. Until then those items wait as "pending" — visible, never faked.
+ */
+const OUTBOX_HANDLERS: Record<string, OutboxHandler> = {};
+
+/** Agent task handlers by task type. Agents plug in here from M3. */
+const TASK_HANDLERS: Record<string, TaskHandler> = {};
+
+await seedAgentConfig(db);
 
 // pg-boss keeps its queue tables in their own schema inside the same Postgres.
 const boss = new PgBoss({ connectionString: env.DATABASE_URL, schema: "pgboss" });
@@ -32,10 +47,32 @@ await boss.work("system.heartbeat", async () => {
   log.debug({ pinged }, "heartbeat");
 });
 
+await boss.work("system.outbox", async () => {
+  const r = await flushOutbox(db, OUTBOX_HANDLERS, async (dead) => {
+    await raiseEscalation(db, {
+      kind: "delivery_failed",
+      summary: `Couldn't deliver ${dead.kind} after several attempts: ${dead.error.slice(0, 200)}`,
+      dedupeKey: `outbox:${dead.id}`,
+    });
+  });
+  if (r.sent || r.retried || r.dead) log.info(r, "outbox flushed");
+});
+
+await boss.work("system.watchdog", async () => {
+  const report = await runWatchdog(db);
+  const acted = Object.values(report).some((n) => n > 0);
+  log[acted ? "warn" : "debug"](report, "watchdog");
+});
+
+const dispatcher = startDispatcher(db, workerId, TASK_HANDLERS, (err) => {
+  captureError(err);
+  log.error({ err }, "dispatcher error");
+});
+
 // Beat once immediately so a fresh deploy shows as alive straight away.
 await recordHeartbeat(db, "worker", version, startedAt);
 await pingHeartbeat(env.HEARTBEAT_URL_WORKER);
-log.info({ version }, "worker started");
+log.info({ version, workerId, taskTypes: Object.keys(TASK_HANDLERS) }, "worker started");
 
 process.on("unhandledRejection", (err) => {
   captureError(err);
@@ -43,7 +80,8 @@ process.on("unhandledRejection", (err) => {
 });
 
 async function shutdown(signal: string) {
-  log.info({ signal }, "shutting down: finishing in-flight jobs");
+  log.info({ signal }, "shutting down: finishing in-flight work");
+  await dispatcher.stop();
   await boss.stop({ graceful: true, timeout: 30_000 });
   await close();
   process.exit(0);

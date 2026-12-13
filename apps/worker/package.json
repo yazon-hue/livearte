@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@livearte/config": "workspace:*",
+    "@livearte/core": "workspace:*",
     "@livearte/db": "workspace:*",
     "@sentry/node": "^11.27.0",
     "drizzle-orm": "^0.45.4",

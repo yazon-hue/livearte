@@ -1,13 +1,373 @@
-import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  bigserial,
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
-/**
- * M0: liveness of each long-running service, written by the service itself.
- * The dashboard shows it; the watchdog (M1) alerts when a row goes stale.
- * Business tables (accounts, engagements, projects, tasks…) arrive in M1.
- */
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+const id = () => uuid("id").primaryKey().defaultRandom();
+
+/* ───────────────────────────── System ───────────────────────────── */
+
+/** Liveness of each long-running service, written by the service itself. */
 export const serviceHeartbeats = pgTable("service_heartbeats", {
   service: text("service").primaryKey(),
   version: text("version").notNull(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
   startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Owner-controlled business rules (threshold, caps…). Agents can read but never write. */
+export const policySettings = pgTable("policy_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: updatedAt(),
+});
+
+/* ───────────────────────────── Accounts & leads ───────────────────────────── */
+
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    /** Decides PECR eligibility: only corporate subscribers may receive cold email. */
+    legalForm: text("legal_form").notNull().default("unknown"),
+    companyNumber: text("company_number"),
+    domain: text("domain"),
+    placeId: text("place_id"),
+    phoneE164: text("phone_e164"),
+    postcode: text("postcode"),
+    sector: text("sector"),
+    kind: text("kind").notNull().default("prospect"),
+    prospectStatus: text("prospect_status").notNull().default("discovered"),
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("accounts_company_number_uq").on(t.companyNumber),
+    uniqueIndex("accounts_domain_uq").on(t.domain),
+    uniqueIndex("accounts_place_id_uq").on(t.placeId),
+    uniqueIndex("accounts_phone_uq").on(t.phoneE164),
+    check("accounts_legal_form_ck", sql`${t.legalForm} in ('ltd','llp','plc','sole_trader','partnership','other','unknown')`),
+    check("accounts_kind_ck", sql`${t.kind} in ('prospect','customer')`),
+  ],
+);
+
+export const contacts = pgTable(
+  "contacts",
+  {
+    id: id(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    name: text("name"),
+    email: text("email"),
+    phoneE164: text("phone_e164"),
+    role: text("role"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("contacts_account_idx").on(t.accountId), uniqueIndex("contacts_account_email_uq").on(t.accountId, t.email)],
+);
+
+/** Permanent opt-outs. Checked at send time, survives deletion of the prospect. */
+export const suppressionList = pgTable(
+  "suppression_list",
+  {
+    id: id(),
+    type: text("type").notNull(),
+    value: text("value").notNull(),
+    reason: text("reason").notNull(),
+    source: text("source").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("suppression_type_value_uq").on(t.type, t.value),
+    check("suppression_type_ck", sql`${t.type} in ('email','domain','phone','company_number')`),
+  ],
+);
+
+/* ───────────────────────────── Commercial ───────────────────────────── */
+
+/** All related work for one customer. The £1,000 rule is measured per engagement. */
+export const engagements = pgTable(
+  "engagements",
+  {
+    id: id(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    status: text("status").notNull().default("open"),
+    closedReason: text("closed_reason"),
+    lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("engagements_account_idx").on(t.accountId),
+    check("engagements_status_ck", sql`${t.status} in ('open','won','complete','lost','cancelled')`),
+  ],
+);
+
+export const quotes = pgTable(
+  "quotes",
+  {
+    id: id(),
+    engagementId: uuid("engagement_id")
+      .notNull()
+      .references(() => engagements.id),
+    status: text("status").notNull().default("draft"),
+    supersedesId: uuid("supersedes_id"),
+    createdBy: text("created_by").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("quotes_engagement_idx").on(t.engagementId),
+    check(
+      "quotes_status_ck",
+      sql`${t.status} in ('draft','awaiting_approval','approved','sent','accepted','declined','rejected','expired','withdrawn','superseded')`,
+    ),
+  ],
+);
+
+export const quoteLines = pgTable(
+  "quote_lines",
+  {
+    id: id(),
+    quoteId: uuid("quote_id")
+      .notNull()
+      .references(() => quotes.id, { onDelete: "cascade" }),
+    description: text("description").notNull(),
+    /** monthly lines count 12× towards the engagement value. */
+    kind: text("kind").notNull().default("one_off"),
+    unitPricePence: integer("unit_price_pence").notNull(),
+    quantity: integer("quantity").notNull().default(1),
+    /** Discount in basis points (1000 = 10%). */
+    discountBp: integer("discount_bp").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("quote_lines_quote_idx").on(t.quoteId),
+    check("quote_lines_kind_ck", sql`${t.kind} in ('one_off','monthly')`),
+    check("quote_lines_price_ck", sql`${t.unitPricePence} >= 0`),
+    check("quote_lines_qty_ck", sql`${t.quantity} >= 1`),
+    check("quote_lines_discount_ck", sql`${t.discountBp} between 0 and 10000`),
+  ],
+);
+
+export const approvalRequests = pgTable(
+  "approval_requests",
+  {
+    id: id(),
+    engagementId: uuid("engagement_id")
+      .notNull()
+      .references(() => engagements.id),
+    status: text("status").notNull().default("pending"),
+    reason: text("reason").notNull(),
+    requestedValuePence: bigint("requested_value_pence", { mode: "number" }).notNull(),
+    approvedValuePence: bigint("approved_value_pence", { mode: "number" }),
+    /** The proposal pack shown in the Approval Centre. */
+    pack: jsonb("pack").notNull().default({}),
+    requestedBy: text("requested_by").notNull(),
+    decidedBy: text("decided_by"),
+    decisionNote: text("decision_note"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("approvals_engagement_idx").on(t.engagementId),
+    uniqueIndex("approvals_one_pending_uq").on(t.engagementId).where(sql`${t.status} = 'pending'`),
+    check("approvals_status_ck", sql`${t.status} in ('pending','approved','rejected','expired')`),
+    check("approvals_value_ck", sql`${t.status} <> 'approved' or ${t.approvedValuePence} is not null`),
+  ],
+);
+
+export const payments = pgTable(
+  "payments",
+  {
+    id: id(),
+    engagementId: uuid("engagement_id")
+      .notNull()
+      .references(() => engagements.id),
+    kind: text("kind").notNull(),
+    amountPence: integer("amount_pence").notNull(),
+    status: text("status").notNull(),
+    providerRef: text("provider_ref").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("payments_provider_ref_uq").on(t.providerRef),
+    index("payments_engagement_idx").on(t.engagementId),
+    check("payments_kind_ck", sql`${t.kind} in ('deposit','final','recurring')`),
+    check("payments_status_ck", sql`${t.status} in ('pending','succeeded','failed','refunded','disputed')`),
+  ],
+);
+
+/* ───────────────────────────── Delivery ───────────────────────────── */
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: id(),
+    engagementId: uuid("engagement_id")
+      .notNull()
+      .references(() => engagements.id),
+    status: text("status").notNull().default("requirements"),
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
+    qaLoops: integer("qa_loops").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("projects_engagement_uq").on(t.engagementId)],
+);
+
+/* ───────────────────────────── Operations ───────────────────────────── */
+
+/** Durable work items. Workers claim with SKIP LOCKED and hold a lease while running. */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: id(),
+    type: text("type").notNull(),
+    agent: text("agent"),
+    entityType: text("entity_type"),
+    entityId: uuid("entity_id"),
+    payload: jsonb("payload").notNull().default({}),
+    status: text("status").notNull().default("queued"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(5),
+    runAt: timestamp("run_at", { withTimezone: true }).notNull().defaultNow(),
+    leaseOwner: text("lease_owner"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    result: jsonb("result"),
+    idempotencyKey: text("idempotency_key"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("tasks_idempotency_uq").on(t.idempotencyKey),
+    index("tasks_claim_idx").on(t.status, t.runAt),
+    index("tasks_entity_idx").on(t.entityType, t.entityId),
+    check("tasks_status_ck", sql`${t.status} in ('queued','running','succeeded','dead_letter','cancelled')`),
+  ],
+);
+
+export const taskEvents = pgTable(
+  "task_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    event: text("event").notNull(),
+    detail: jsonb("detail"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("task_events_task_idx").on(t.taskId)],
+);
+
+/** External side effects, written in the same transaction as the state change. */
+export const outbox = pgTable(
+  "outbox",
+  {
+    id: id(),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    status: text("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("outbox_idempotency_uq").on(t.idempotencyKey),
+    index("outbox_due_idx").on(t.status, t.nextAttemptAt),
+    check("outbox_status_ck", sql`${t.status} in ('pending','sending','sent','dead')`),
+  ],
+);
+
+/** Append-only record of every important action. A trigger forbids UPDATE and DELETE. */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    actor: text("actor").notNull(),
+    action: text("action").notNull(),
+    entityType: text("entity_type"),
+    entityId: uuid("entity_id"),
+    data: jsonb("data"),
+  },
+  (t) => [index("audit_entity_idx").on(t.entityType, t.entityId), index("audit_at_idx").on(t.at)],
+);
+
+export const agentConfig = pgTable("agent_config", {
+  agent: text("agent").primaryKey(),
+  enabled: boolean("enabled").notNull().default(true),
+  pausedReason: text("paused_reason"),
+  model: text("model").notNull(),
+  dailyCapPence: integer("daily_cap_pence").notNull(),
+  perRunTokenBudget: integer("per_run_token_budget").notNull(),
+  updatedAt: updatedAt(),
+});
+
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    id: id(),
+    agent: text("agent").notNull(),
+    taskId: uuid("task_id"),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+    cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+    runtimeSeconds: integer("runtime_seconds").notNull().default(0),
+    /** Thousandths of a penny, so many tiny runs still add up exactly. */
+    costMillipence: bigint("cost_millipence", { mode: "number" }).notNull(),
+    outcome: text("outcome").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("agent_runs_agent_at_idx").on(t.agent, t.createdAt)],
+);
+
+/** Things that need the owner. One open escalation per dedupe key. */
+export const escalations = pgTable(
+  "escalations",
+  {
+    id: id(),
+    kind: text("kind").notNull(),
+    entityType: text("entity_type"),
+    entityId: uuid("entity_id"),
+    summary: text("summary").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    status: text("status").notNull().default("open"),
+    createdAt: createdAt(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("escalations_open_dedupe_uq").on(t.dedupeKey).where(sql`${t.status} = 'open'`),
+    check("escalations_status_ck", sql`${t.status} in ('open','resolved')`),
+  ],
+);

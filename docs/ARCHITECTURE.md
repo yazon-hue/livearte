@@ -7,7 +7,24 @@ Status: **approved 13 Dec 2026** · Living document: update it with every milest
 | Milestone | State | Notes |
 |---|---|---|
 | M0 Foundations | **Code complete, verified locally; not yet deployed** | Monorepo (pnpm), `api`, `worker` (pg-boss), `dashboard` (Next.js, temporary password gate), shared config and DB packages, first migration, CI workflow, Railway config-as-code, runbook. 15 tests pass, including real-Postgres integration tests; a crash and restart test was run by hand. Deployment waits on GitHub and Railway accounts (see `docs/RUNBOOK.md` §1). The QA runner service moves to M3, when it has real checks to run. |
+| M1 Core domain + orchestrator | **Code complete, verified locally; not yet deployed** | See "M1 as built" below. 81 tests pass; policy code has 100% branch coverage, and CI enforces it. |
 | Research for M2 | Done | `reports/Professional vs AI website design.md`: about 107 testable rules, each marked sourced or inferred |
+
+### M1 as built
+
+| Piece | Where | Notes |
+|---|---|---|
+| Business schema | `packages/db/src/schema.ts`, migration `0001` | accounts, contacts, suppression list, engagements, quotes and lines, approval requests, payments, projects, tasks and task events, outbox, audit log, agent config, agent runs, escalations, policy settings |
+| Database guards | migration `0002_guards.sql` | Quotes can't become sent or accepted, and projects can't enter `building`, unless the engagement is ≤ £1,000 with no deep discount or is covered by an owner approval for at least its value. Building also needs a cleared deposit. Quotes must be created as drafts, and a quote's lines are frozen once it leaves draft. The audit log rejects UPDATE, DELETE and TRUNCATE. |
+| Policy engine | `packages/core/src/policy/` | Engagement value (monthly lines count ×12; drafts count, so splitting doesn't help), the commit gate, the autonomy table, AI pricing and caps, and normalisation for dedupe, suppression and PECR checks |
+| State machines | `packages/core/src/machines.ts` | prospect, quote, engagement and project; state SLAs; at most 4 QA loops before escalation |
+| Commands | `packages/core/src/commands/` | Account upsert with dedupe; suppression; engagement grouping (12-month window); quotes (`requestSendQuote` is the only way to send one); owner approvals with optional counter-ceiling; approval expiry; payments (idempotent on provider reference); project transitions |
+| Operations | `packages/core/src/ops/` | Tasks: SKIP LOCKED claims, leases, backoff, dead-letter that escalates to you. Outbox: exactly-once delivery with crash recovery. Escalations are deduplicated while open. The audit log, agent spend caps that pause the agent, and the watchdog. |
+| Worker wiring | `apps/worker/src` | Seeds agent config at startup. Schedules the outbox every minute and the watchdog every 5 minutes, and runs a dispatcher with lease renewal. The handler registries are empty until agents and integrations arrive (M3/M4): pending outbox items wait visibly rather than being marked sent. |
+
+**Departures from the original design:**
+- The agent queue is our own `tasks` table rather than pg-boss jobs, because the dashboard needs per-entity task history. pg-boss now only drives the schedules.
+- Discounts deeper than the floor (10%) now also need approval at database level, not only in code.
 
 ---
 
