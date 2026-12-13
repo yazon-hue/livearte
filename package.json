@@ -16,7 +16,10 @@
     "db:migrate": "pnpm --filter @livearte/db migrate",
     "dev:api": "pnpm --filter @livearte/api dev",
     "dev:worker": "pnpm --filter @livearte/worker dev",
-    "dev:dashboard": "pnpm --filter @livearte/dashboard dev"
+    "dev:dashboard": "pnpm --filter @livearte/dashboard dev",
+    "skill:rules": "pnpm --filter @livearte/qa exec tsx src/rules-doc.ts",
+    "qa:check": "pnpm --filter @livearte/qa check",
+    "qa:calibrate": "pnpm --filter @livearte/qa calibrate"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dog grooming in Norwich, one dog at a time | The Muddy Paw</title>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":["PetGroomer","LocalBusiness"],"name":"The Muddy Paw","telephone":"+44 1603 555 123",
+ "address":{"@type":"PostalAddress","streetAddress":"7 Magdalen Street","addressLocality":"Norwich","postalCode":"NR3 1LE","addressCountry":"GB"},
+ "geo":{"@type":"GeoCoordinates","latitude":52.63612,"longitude":1.29701},
+ "openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Tuesday","Wednesday","Thursday","Friday","Saturday"],"opens":"08:30","closes":"16:00"}]}
+</script>
+<style>
+  @font-face { font-family: "Bricolage Grotesque"; src: url("/fonts/bricolage-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+  @font-face { font-family: "Atkinson Hyperlegible"; src: url("/fonts/atkinson-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Atkinson Hyperlegible"; src: url("/fonts/atkinson-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+  :root {
+    --mud: oklch(0.45 0.07 60);
+    --grass: oklch(0.55 0.12 140);
+    --cream: oklch(0.97 0.02 90);
+    --ink: oklch(0.24 0.03 60);
+    --line: oklch(0.55 0.04 60);
+    --radius: 12px;
+  }
+  body { font-family: "Atkinson Hyperlegible", Verdana, sans-serif; font-size: 1.125rem; line-height: 1.5; background: var(--cream); color: var(--ink); margin: 0; }
+  h1, h2 { font-family: "Bricolage Grotesque", "Arial Black", sans-serif; line-height: 1.05; }
+  h1 { font-size: clamp(2.5rem, 1.75rem + 3.5vw, 4.25rem); }
+  h2 { font-size: 2rem; }
+  p { max-width: 62ch; }
+  header { padding: 1rem 1.5rem; display: flex; justify-content: space-between; }
+  header a { color: var(--ink); margin-left: 1rem; }
+  .top { display: grid; grid-template-columns: 1fr 1.2fr; gap: 3rem; padding: 2rem 1.5rem 4rem; align-items: center; }
+  .top img { border-radius: var(--radius); }
+  .go { background: var(--mud); color: var(--cream); padding: 0.75rem 1.5rem; border-radius: var(--radius); display: inline-block; transition: transform 150ms ease-out; }
+  .go:hover { transform: translateY(-2px); }
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--grass); outline-offset: 2px; }
+  .prices { padding: 4rem 1.5rem; }
+  .prices dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem 2rem; }
+  .booking { padding: 4rem 1.5rem; background: var(--mud); color: var(--cream); }
+  .booking a { color: var(--cream); }
+  label { display: block; margin-top: 1rem; font-weight: 700; }
+  input, select { font: inherit; padding: 0.5rem; border: 2px solid var(--line); border-radius: var(--radius); }
+  button { font: inherit; margin-top: 1.5rem; padding: 0.75rem 1.5rem; border-radius: var(--radius); background: var(--cream); color: var(--ink); border: 0; }
+  footer { padding: 2rem 1.5rem; font-size: 1rem; }
+  @media (prefers-reduced-motion: reduce) { .go { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">The Muddy Paw</a>
+  <nav><a href="#prices">Prices</a><a href="#book">Book a groom</a><a href="tel:+441603555123">01603 555 123</a></nav>
+</header>
+<main>
+  <section class="top">
+    <div>
+      <h1>Calm dog grooming in Norwich, one dog at a time</h1>
+      <p>Becky grooms one dog at a time in a quiet room on Magdalen Street. No cages and no dryers left running. Nervous and older dogs get extra time at no extra cost.</p>
+      <a class="go" data-cta="primary" href="#book">Book a groom</a>
+    </div>
+    <picture>
+      <source type="image/avif" srcset="/img/becky-with-spaniel-800.avif 800w, /img/becky-with-spaniel-1200.avif 1200w" sizes="55vw">
+      <source type="image/webp" srcset="/img/becky-with-spaniel-800.webp 800w, /img/becky-with-spaniel-1200.webp 1200w" sizes="55vw">
+      <img src="/img/becky-with-spaniel-1200.jpg" alt="Becky drying a damp cocker spaniel with a towel on the grooming table" width="1200" height="900" fetchpriority="high">
+    </picture>
+  </section>
+
+  <section class="prices" id="prices">
+    <h2>Prices</h2>
+    <dl>
+      <dt>Small dogs (terriers, shih tzus)</dt><dd>£38</dd>
+      <dt>Medium dogs (spaniels, cockapoos)</dt><dd>£48</dd>
+      <dt>Large dogs (doodles, retrievers)</dt><dd>£60 to £75, depending on coat</dd>
+      <dt>Puppy's first visit, under 6 months</dt><dd>£20, a short bath and a lot of treats</dd>
+    </dl>
+    <p>A full groom takes two to three hours. We text you when your dog is ready.</p>
+  </section>
+
+  <section class="booking" id="book">
+    <h2>Book a groom</h2>
+    <p>Tell us about your dog and we will text you two or three free slots within a day.</p>
+    <form action="/api/booking" method="post">
+      <label for="owner">Your name *</label>
+      <input id="owner" name="name" type="text" autocomplete="name" required>
+      <label for="mobile">Mobile number *</label>
+      <input id="mobile" name="mobile" type="tel" autocomplete="tel" required>
+      <label for="dog">Dog's name and breed *</label>
+      <input id="dog" name="dog" type="text" required>
+      <label for="size">Size *</label>
+      <select id="size" name="size" required><option>Small</option><option>Medium</option><option>Large</option></select>
+      <label><input type="checkbox" name="news"> Send me the occasional text about cancellations (optional)</label>
+      <p>* Required. <a href="/privacy/">How we use your details</a>.</p>
+      <button type="submit">Ask for a slot</button>
+    </form>
+  </section>
+</main>
+<footer><p>The Muddy Paw, 7 Magdalen Street, Norwich NR3 1LE. Run by Becky Thorne.</p></footer>
+</body>
+</html>

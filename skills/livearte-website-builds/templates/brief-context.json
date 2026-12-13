@@ -1,0 +1,16 @@
+{
+  "sector": "trades",
+  "serviceKeywords": ["boiler", "heating", "plumber"],
+  "areas": ["Leeds", "Horsforth", "Headingley"],
+  "phoneE164": "+441134960123",
+  "properNouns": ["Gas Safe", "Worcester Bosch"],
+  "company": {
+    "legalForm": "ltd",
+    "registeredName": "Example Heating Ltd",
+    "number": "08123456",
+    "registeredIn": "England and Wales",
+    "registeredOfficePostcode": "LS4 2AB"
+  },
+  "fontRationale": {},
+  "backdropBlurRationale": null
+}

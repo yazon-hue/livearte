@@ -1,0 +1,105 @@
+---
+name: livearte-website-builds
+description: Livearte's standard for designing, writing and building websites for UK small businesses (trades, restaurants, local and professional services). Use for every client brief, design contract, page build, rebuild or QA pass. It sets the workflow, the hard gates that block launch, and the rules that stop a site looking AI-generated.
+---
+
+# Livearte website builds
+
+A Livearte site has to pass one test: someone who knows the business would recognise it, and someone who doesn't would believe it. AI-made sites fail because every decision falls back to the most common choice: the same hero, the same fonts, the same purple, the same "elevate your experience". This skill replaces each default with a decision you can trace to the client.
+
+**The core rule: every word, number, colour, font and image must trace back to something in the brief.** If the brief doesn't have it, don't invent it. Put `[CLIENT TO SUPPLY]` in its place, which blocks launch, and list it in your hand-off.
+
+## Files
+
+| File | What it is | When to read it |
+|---|---|---|
+| `qa-rubric.json` | All 121 rules, each with its pass/fail test, severity and how it is checked | Before you start; QA marks you against it |
+| `references/rules.md` | The same rules as a readable table (generated from the rubric) | When you need a threshold |
+| `references/copywriting.md` | How to write the copy, with before/after examples | Before writing any words |
+| `references/visual-system.md` | Type, colour, layout, imagery and motion | Before the design contract |
+| `references/conversion-and-trust.md` | CTAs, navigation, forms, legal text, reviews, local SEO | Before building pages |
+| `references/sectors.md` | What trades, restaurants and professional services must show | With the brief |
+| `blocklists.json` | Words, fonts, palettes and markers that fail automatically | When the checker flags something |
+| `templates/DESIGN.md` | The per-client design contract | Fill it in before building |
+| `templates/tokens.json` | The per-client design tokens (W3C DTCG format) | Fill it in with DESIGN.md |
+| `templates/structure.md` | The page structure spec | Fill it in before building |
+
+## Workflow
+
+Do the steps in order. Each step needs the one before it.
+
+1. **Check the brief is complete (rule D6).** You need: 8 to 10 samples of the owner's own writing, or a call transcript (C17); at least 5 real reviews with source and date; services with price ranges; areas served; accreditation numbers; years trading; team names; where the opening hours come from; and at least 3 usable real photos. With fewer than 3 photos, use the type-led fallback (I5) and send the client the shot list in `references/visual-system.md`. If anything else is missing, stop and ask. Don't fill gaps.
+2. **Write the design contract (D1).** Copy `templates/DESIGN.md` and `templates/tokens.json` into the project and fill them in:
+   - 4 to 6 colours with set roles, where the primary colour comes from a client artefact (K5)
+   - fonts justified against three personality adjectives taken from the brief (T11)
+   - one layout idea
+   - one signature detail
+3. **Write the structure spec (D5).** Copy `templates/structure.md` and set out every page's sections, in an order based on how this business's customers decide (L3), not on a template.
+4. **Check it against other clients (T12, K13, D4).** No two live clients in the same town and sector may share a heading font. Primary colours must be at least 30° of hue apart. Heading font, primary colour, radius and layout signature must never all match an existing client.
+5. **Write the copy** following `references/copywriting.md`, in the owner's voice. Give every claim a brief field (C11).
+6. **Build** with Astro (static output) and plain CSS:
+   - Colours and spacing come only from tokens (D2).
+   - No Tailwind default palette, no shadcn defaults, and no animation libraries (M8).
+   - Mark the main call to action with `data-cta="primary"`.
+7. **Check your own work**, then fix every failure before hand-off:
+
+   ```
+   pnpm --filter @livearte/qa check dist --context brief-context.json
+   ```
+
+8. **Hand off to QA.** Include:
+   - the checker report
+   - DESIGN.md
+   - the structure spec
+   - a list of every `[CLIENT TO SUPPLY]` marker
+   - a provenance table that maps each factual claim on the site to its brief field
+
+## Hard gates (blockers)
+
+Any one of these stops launch. They are legal requirements, accessibility floors or obvious AI fingerprints. There is no partial credit.
+
+- **No invented reviews, names, ratings or numbers** (R1, R2, R3, C11). This is a legal rule: the DMCC Act 2024 bans fake reviews, with CMA fines of up to 10% of turnover. Quote reviews word for word, with source and date. Show ratings with their source and count, e.g. "4.9 on Google from 212 reviews".
+- **Limited companies show their registered name, company number, where they are registered and the registered office on every page** (R5).
+- **Accreditation logos only with a verified registration number, linked to the register** (R6).
+- **Forms:**
+  - every field has a visible label (F2)
+  - a privacy notice link sits by the submit button
+  - the marketing opt-in is separate, unticked and optional (F8)
+- **Accessibility:**
+  - text contrast is at least 4.5:1 (K9), and other visual elements at least 3:1 (K10)
+  - touch targets are at least 44×44px on mobile (B1)
+  - focus is visible (B6) and never hidden under a sticky header (B7)
+  - every image has real alt text (I8)
+  - motion respects reduced-motion settings (M5) and has a pause control (M6)
+  - nothing important appears only after an animation (M3)
+- **Performance:**
+  - the hero image is a real `<img>` with `fetchpriority="high"` and never lazy-loaded (P1)
+  - mobile Core Web Vitals pass (P5)
+- **No AI fingerprints:**
+  - no indigo or violet default gradient (K1)
+  - no centred hero with a pill badge and two buttons (L1)
+  - no pricing grid, logo strip or bento grid the business can't back up (L4)
+  - no stock or AI-generated people (I2, I3)
+  - no chat leftovers or placeholder text (C13)
+
+A page passes QA with **zero blocker failures and at most 5 standard failures** (D3). In practice, aim for zero.
+
+## How rules are checked
+
+Each rule in `qa-rubric.json` has a `method`:
+
+- **static** (57 rules): `@livearte/qa` reads the built HTML and CSS, and runs on every build.
+- **browser** (22): contrast, target sizes, Core Web Vitals, focus order and above-the-fold content, measured in a real browser by the QA runner.
+- **brief** (7): provenance checks against the brief.
+- **review** (24): the QA agent's judgement. Every verdict must quote the evidence.
+- **agency** (3): uniqueness across Livearte's clients.
+- **process** (8): workflow gates (this list).
+
+A rule the checker couldn't run, for example because the brief is missing a field, is reported as **skipped**, never as passed.
+
+## When you are unsure
+
+- Between a safe default and a specific choice you can justify, pick the specific one and write the reason in DESIGN.md.
+- If you can't justify any choice because the brief is thin, ask rather than guess.
+- Never fix a failing rule by hiding content from the checker. QA reads the source and the rendered page.
+- If a rule seems wrong for this client, say so in the hand-off with your reasoning. Don't quietly break it.

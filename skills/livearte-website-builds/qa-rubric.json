@@ -1,0 +1,1861 @@
+{
+  "version": "1.0.0",
+  "updated": "2026-12-13",
+  "description": "Livearte website QA rubric. Blocker rules stop launch on any failure. A page passes when it has zero blocker failures and fewer than 6 standard failures (rule D3).",
+  "passCriteria": {
+    "maxBlockerFailures": 0,
+    "maxStandardFailuresPerPage": 5
+  },
+  "methods": {
+    "static": "Checked automatically from the built HTML and CSS by @livearte/qa (runs on every build).",
+    "browser": "Checked in a rendered browser (Playwright, axe-core, Lighthouse) by the QA runner (M3).",
+    "brief": "Checked against the approved brief: every claim must trace to a brief field.",
+    "review": "Judged by the QA agent against the rule text; each verdict must quote the evidence.",
+    "agency": "Compared against every other live Livearte client.",
+    "process": "A workflow gate: the build cannot start until it is met."
+  },
+  "rules": [
+    {
+      "id": "C1",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Avoid the maintained AI lexicon (elevate, seamless, unlock, empower, thrive, transformative, game-changer, cutting-edge, delve, tapestry, testament, vibrant, nestled, boasts, pivotal, crucial, leverage, holistic, trusted partner, every step of the way, fast-paced world, at the heart of, look no further, don't hesitate to)",
+      "test": "Fail page at ≥2 hits; any single hit flags the sentence for rewrite",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"
+        },
+        {
+          "name": "Admin Bar",
+          "url": "https://theadminbar.com/how-to-edit-ai-website-copy/"
+        },
+        {
+          "name": "Momentic",
+          "url": "https://momenticmarketing.com/blog/avoid-ai-slop"
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "No AI sentence patterns: \"not just X, (it's/but) Y\", \"Whether you're…\", two-word question then answer (\"The result? …\"), adjective triplet headlines, \", ensuring/highlighting/fostering…\" tails",
+      "test": "Zero regex matches per page",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Admin Bar",
+          "url": "https://theadminbar.com/how-to-edit-ai-website-copy/"
+        },
+        {
+          "name": "Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Em dashes not used as a stylistic habit",
+      "test": "≤1 em dash per page in body copy",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"
+        }
+      ]
+    },
+    {
+      "id": "C4",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Headings in sentence case; no emoji in headings or bullets; no bold-label bullet lists",
+      "test": "Zero occurrences",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"
+        }
+      ]
+    },
+    {
+      "id": "C5",
+      "category": "copy",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Swap test: copy must be specific to this business",
+      "test": "Substitute a local competitor's name; fail if ≥80% of sentences remain true",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Lilach Bullock",
+          "url": "https://www.lilachbullock.com/ai-making-small-businesses-sound-the-same/"
+        },
+        {
+          "name": "ACS",
+          "url": "https://www.acscreative.com/insights/ai-generated-websites-all-look-the-same/"
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "category": "copy",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Every section contains ≥1 concrete, brief-sourced detail (number, place, named person, product, price, time, process step)",
+      "test": "Fail any section with none",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Searchlab",
+          "url": "https://searchlab.nl/en/guides/ai-website-copy-small-business"
+        }
+      ]
+    },
+    {
+      "id": "C7",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "H1 names the service category and the town or area",
+      "test": "Fail if either is missing (unless brief records a locally famous brand)",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Trade2Base",
+          "url": "https://www.trade2base.com/blog/trade-business-website-guide-uk"
+        }
+      ]
+    },
+    {
+      "id": "C8",
+      "category": "copy",
+      "severity": "standard",
+      "method": "review",
+      "rule": "H1 or subhead passes the competitor test",
+      "test": "Fail if a same-town rival could use it unchanged",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://www.nngroup.com/articles/tagline-blues-whats-the-site-about/"
+        }
+      ]
+    },
+    {
+      "id": "C9",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "No abstract verb-first slogans (\"Elevate your…\", \"Unlock…\", \"Experience the…\", \"Transform…\")",
+      "test": "Zero occurrences in H1/H2",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Admin Bar",
+          "url": "https://theadminbar.com/how-to-edit-ai-website-copy/"
+        },
+        {
+          "name": "Lilach Bullock",
+          "url": "https://www.lilachbullock.com/ai-making-small-businesses-sound-the-same/"
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Plain language on landing and service pages",
+      "test": "Flesch-Kincaid grade ≤8 (form pages and B2B/professional pages exempt)",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Unbounce 2024",
+          "url": "https://unbounce.com/conversion-benchmark-report/"
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "category": "copy",
+      "severity": "blocker",
+      "method": "brief",
+      "rule": "Every number, year, team size, location, qualification, award, guarantee and result maps to a brief field",
+      "test": "Fail any claim with no provenance",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Admin Bar",
+          "url": "https://theadminbar.com/how-to-edit-ai-website-copy/"
+        }
+      ]
+    },
+    {
+      "id": "C12",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "No vague attribution (\"research shows\", \"experts agree\", \"industry reports\")",
+      "test": "Zero occurrences",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Momentic",
+          "url": "https://momenticmarketing.com/blog/avoid-ai-slop"
+        },
+        {
+          "name": "Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"
+        }
+      ]
+    },
+    {
+      "id": "C13",
+      "category": "copy",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "No chat residue or stray placeholders ([date], [URL], \"I hope this helps\"); only the explicit `[CLIENT TO SUPPLY]` token is allowed, and it blocks launch",
+      "test": "Zero matches on the live build",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"
+        }
+      ]
+    },
+    {
+      "id": "C14",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "UK spelling and formats: -ise house style, colour/centre/programme, £ with no space, \"13 December 2026\", 01xxx/07xxx phone format",
+      "test": "Zero US spellings or formats",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "C15",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Understated tone: no \"!\" in body copy, no hype superlatives",
+      "test": "Zero occurrences",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "C16",
+      "category": "copy",
+      "severity": "standard",
+      "method": "brief",
+      "rule": "Industry fields present. Trades: accreditation + number, areas, response time, guarantee. Restaurants: cuisine, named dishes, hours, booking, allergen statement. Professional services: who they serve, pricing basis, professional body, key deadlines",
+      "test": "Fail if any field is missing and not marked N/A in the brief",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "C17",
+      "category": "copy",
+      "severity": "standard",
+      "method": "process",
+      "rule": "Voice is built from 8–10 owner writing samples or a call transcript, not a tone adjective",
+      "test": "Brief contains a voice profile before copy is generated",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Lilach Bullock",
+          "url": "https://www.lilachbullock.com/ai-making-small-businesses-sound-the-same/"
+        }
+      ]
+    },
+    {
+      "id": "T1",
+      "category": "typography",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Tier A fonts (Inter, Roboto, Open Sans, Lato, Poppins, Montserrat, Arial/system-ui) never the sole or default family",
+      "test": "Computed `font-family` of h1, body and buttons contains no Tier A face as the first family",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Anthropic",
+          "url": "https://www.claude.com/blog/improving-frontend-design-through-skills"
+        },
+        {
+          "name": "Web Almanac",
+          "url": "https://almanac.httparchive.org/en/2024/fonts"
+        }
+      ]
+    },
+    {
+      "id": "T2",
+      "category": "typography",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Tier B fonts (Space Grotesk, Geist, Instrument Serif, Fraunces, Plus Jakarta Sans, Playfair Display, DM Sans, Manrope) only with a written brand rationale",
+      "test": "Fail any Tier B hit without a rationale in DESIGN.md",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "avoid-ai-design",
+          "url": "https://github.com/funboy322/avoid-ai-design"
+        },
+        {
+          "name": "DEV, Gerasimov",
+          "url": "https://dev.to/maxgeris/why-ai-generated-sites-look-alike-and-which-design-patterns-libraries-and-examples-shape-their-3cej"
+        }
+      ]
+    },
+    {
+      "id": "T3",
+      "category": "typography",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Every declared font is actually loaded",
+      "test": "No family in CSS falls back because it is missing",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "avoid-ai-design",
+          "url": "https://github.com/funboy322/avoid-ai-design"
+        }
+      ]
+    },
+    {
+      "id": "T4",
+      "category": "typography",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Body size within Butterick's range",
+      "test": "Computed body 16–20px",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Butterick",
+          "url": "https://practicaltypography.com/summary-of-key-rules.html"
+        }
+      ]
+    },
+    {
+      "id": "T5",
+      "category": "typography",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Line height",
+      "test": "Body 1.3–1.6; h1/display 1.0–1.2",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Butterick",
+          "url": "https://practicaltypography.com/summary-of-key-rules.html"
+        }
+      ]
+    },
+    {
+      "id": "T6",
+      "category": "typography",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Line length",
+      "test": "Paragraph `max-width` 45–75ch; hard fail >90ch",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Butterick",
+          "url": "https://practicaltypography.com/summary-of-key-rules.html"
+        }
+      ]
+    },
+    {
+      "id": "T7",
+      "category": "typography",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Capitals are tracked and kept short",
+      "test": "`letter-spacing` ≥0.05em wherever `text-transform: uppercase`; all-caps runs under one line",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Butterick",
+          "url": "https://practicaltypography.com/summary-of-key-rules.html"
+        }
+      ]
+    },
+    {
+      "id": "T8",
+      "category": "typography",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Strong hierarchy",
+      "test": "Desktop h1:body size ratio ≥2.5; at least one weight pair in use differs by ≥300",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Anthropic",
+          "url": "https://www.claude.com/blog/improving-frontend-design-through-skills"
+        }
+      ]
+    },
+    {
+      "id": "T9",
+      "category": "typography",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Restraint in families and weights",
+      "test": "≤2 families (3 if one is mono or accent); ≤4 weights loaded",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "T10",
+      "category": "typography",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Scalable type",
+      "test": "Font sizes in rem; fluid display uses `clamp()` with rem bounds; layout passes at 200% zoom",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Smashing",
+          "url": "https://www.smashingmagazine.com/2022/01/modern-fluid-typography-css-clamp/"
+        }
+      ]
+    },
+    {
+      "id": "T11",
+      "category": "typography",
+      "severity": "standard",
+      "method": "process",
+      "rule": "Typeface congruent with brand",
+      "test": "Brief holds 3 personality adjectives; heading face justified against them in one sentence",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Hazlett et al.",
+          "url": "https://microsoft.com/en-us/research/uploads/prod/2021/06/Hazlett-Larson-Shaikh-Chaparo-2013-two-studies-on-how-a-typeface-congruent-with-content-can-enhance-onscreen-communication.pdf"
+        }
+      ]
+    },
+    {
+      "id": "T12",
+      "category": "typography",
+      "severity": "standard",
+      "method": "agency",
+      "rule": "Agency-level uniqueness",
+      "test": "No two live clients in the same town and sector share a heading face",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "K1",
+      "category": "colour",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "No indigo/violet gradient default",
+      "test": "Fail any gradient with both stops at OKLCH hue ~260–310; fail Tailwind `indigo-*`/`violet-*` defaults or an unchanged shadcn palette",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Anthropic",
+          "url": "https://www.claude.com/blog/improving-frontend-design-through-skills"
+        },
+        {
+          "name": "DEV, Alan West",
+          "url": "https://dev.to/alanwest/why-every-ai-built-website-looks-the-same-blame-tailwinds-indigo-500-3h2p"
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "category": "colour",
+      "severity": "standard",
+      "method": "static",
+      "rule": "No gradient-filled headline text",
+      "test": "Zero `background-clip: text` gradients on headings",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "avoid-ai-design",
+          "url": "https://github.com/funboy322/avoid-ai-design"
+        }
+      ]
+    },
+    {
+      "id": "K3",
+      "category": "colour",
+      "severity": "standard",
+      "method": "static",
+      "rule": "No glow orbs, bokeh blobs or reflexive glass",
+      "test": "Zero blurred radial \"orb\" elements; `backdrop-filter: blur` only with a recorded reason and 4.5:1 text contrast throughout",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "avoid-ai-design",
+          "url": "https://github.com/funboy322/avoid-ai-design"
+        },
+        {
+          "name": "NN/g",
+          "url": "https://www.nngroup.com/articles/sticky-headers/"
+        }
+      ]
+    },
+    {
+      "id": "K4",
+      "category": "colour",
+      "severity": "standard",
+      "method": "brief",
+      "rule": "Second-order \"tasteful\" palettes (cream + terracotta, near-black + acid accent, slate, espresso + orange, beige/sand) only if a brand artefact dictates them",
+      "test": "Fail without an artefact reference",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "avoid-ai-design",
+          "url": "https://github.com/funboy322/avoid-ai-design"
+        }
+      ]
+    },
+    {
+      "id": "K5",
+      "category": "colour",
+      "severity": "standard",
+      "method": "process",
+      "rule": "Palette is 4–6 role-assigned colours, with the primary hue taken from a client artefact (logo, livery, shopfront, uniform, signage)",
+      "test": "Artefact recorded in the token file",
+      "evidence": "Sourced (artefact list inferred)",
+      "sources": [
+        {
+          "name": "avoid-ai-design",
+          "url": "https://github.com/funboy322/avoid-ai-design"
+        }
+      ]
+    },
+    {
+      "id": "K6",
+      "category": "colour",
+      "severity": "standard",
+      "method": "review",
+      "rule": "OKLCH scales with role assignment and a tinted neutral ramp",
+      "test": "10–12-step ramps; neutrals carry chroma ~0.005–0.02 of the primary hue",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Evil Martians",
+          "url": "https://evilmartians.com/chronicles/oklch-in-css-why-quit-rgb-hsl"
+        },
+        {
+          "name": "Radix",
+          "url": "https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale"
+        }
+      ]
+    },
+    {
+      "id": "K7",
+      "category": "colour",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "One dominant colour with sharp accents",
+      "test": "Rendered area: neutrals ~60–80%, accent <10%",
+      "evidence": "Inferred (60-30-10 is unsupported)",
+      "sources": [
+        {
+          "name": "Anthropic",
+          "url": "https://www.claude.com/blog/improving-frontend-design-through-skills"
+        }
+      ]
+    },
+    {
+      "id": "K8",
+      "category": "colour",
+      "severity": "standard",
+      "method": "review",
+      "rule": "No colour-psychology conversion claims in design rationale",
+      "test": "Zero \"blue = trust so it converts\"-type justifications",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Frontiers 2015",
+          "url": "https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2015.00368/full"
+        },
+        {
+          "name": "PMC10480976",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10480976"
+        }
+      ]
+    },
+    {
+      "id": "K9",
+      "category": "colour",
+      "severity": "blocker",
+      "method": "browser",
+      "rule": "Text contrast",
+      "test": "≥4.5:1; ≥3:1 only at ≥24px or ≥18.66px bold; no rounding; applies to placeholder and muted text that carries information",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "W3C 1.4.3",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html"
+        }
+      ]
+    },
+    {
+      "id": "K10",
+      "category": "colour",
+      "severity": "blocker",
+      "method": "browser",
+      "rule": "Non-text contrast",
+      "test": "Input borders, focus indicators, state marks and functional icons ≥3:1",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "W3C 1.4.11",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html"
+        }
+      ]
+    },
+    {
+      "id": "K11",
+      "category": "colour",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Links distinguishable",
+      "test": "Body links ≥3:1 against surrounding text, or underlined",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "W3C 1.4.11 / G183",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html"
+        }
+      ]
+    },
+    {
+      "id": "K12",
+      "category": "colour",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Text over photos",
+      "test": "Contrast measured at the worst-case pixel region, or text sits on a scrim",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "K13",
+      "category": "colour",
+      "severity": "standard",
+      "method": "agency",
+      "rule": "Cross-client distinctiveness",
+      "test": "Primary hue ≥30° from every other client in the same sector or area, or clearly different L/C",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "L1",
+      "category": "layout",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "No default AI hero",
+      "test": "Fail if hero is centred AND has a pill badge above the h1 AND two adjacent equal-weight buttons",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "DEV, Gerasimov",
+          "url": "https://dev.to/maxgeris/why-ai-generated-sites-look-alike-and-which-design-patterns-libraries-and-examples-shape-their-3cej"
+        },
+        {
+          "name": "CodeMySpec",
+          "url": "https://codemyspec.com/blog/vibe-coded-websites-look-the-same.md"
+        }
+      ]
+    },
+    {
+      "id": "L2",
+      "category": "layout",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Limit identical card rows",
+      "test": "≤1 row per page of ≥3 identical sibling cards (icon + h3 + p)",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "CodeMySpec",
+          "url": "https://codemyspec.com/blog/vibe-coded-websites-look-the-same.md"
+        },
+        {
+          "name": "ACS",
+          "url": "https://www.acscreative.com/insights/ai-generated-websites-all-look-the-same/"
+        }
+      ]
+    },
+    {
+      "id": "L3",
+      "category": "layout",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Section order derived from customer behaviour, not the template",
+      "test": "Fail if order matches hero → features → logos/proof → testimonials → pricing → FAQ → CTA band",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "ACS",
+          "url": "https://www.acscreative.com/insights/ai-generated-websites-all-look-the-same/"
+        },
+        {
+          "name": "CodeMySpec",
+          "url": "https://codemyspec.com/blog/vibe-coded-websites-look-the-same.md"
+        }
+      ]
+    },
+    {
+      "id": "L4",
+      "category": "layout",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "No irrelevant or fabricated modules",
+      "test": "Zero pricing grids, client-logo strips, bento dashboards or statistics the business cannot evidence",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "DEV, Gerasimov",
+          "url": "https://dev.to/maxgeris/why-ai-generated-sites-look-alike-and-which-design-patterns-libraries-and-examples-shape-their-3cej"
+        }
+      ]
+    },
+    {
+      "id": "L5",
+      "category": "layout",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Spacing on a 4/8 scale",
+      "test": "Every margin/padding/gap in {4, 8, 12, 16, 24, 32, 48, 64, 96, 128}px or tokens",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Atlassian",
+          "url": "https://atlassian.design/foundations/spacing"
+        }
+      ]
+    },
+    {
+      "id": "L6",
+      "category": "layout",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Section rhythm varies by role",
+      "test": "Not every section has identical vertical padding",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "L7",
+      "category": "layout",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Deliberate asymmetry",
+      "test": "≥1 of the first three sections uses a non-centred, non-50/50 composition; ≤1 centred-text section outside hero and CTA",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "DEV, Gerasimov",
+          "url": "https://dev.to/maxgeris/why-ai-generated-sites-look-alike-and-which-design-patterns-libraries-and-examples-shape-their-3cej"
+        }
+      ]
+    },
+    {
+      "id": "L8",
+      "category": "layout",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Radius is a token decision",
+      "test": "≤2 radius values site-wide (plus pill for tags if justified)",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "anti-slop-ui",
+          "url": "https://sharedcontext.ai/skills/external/awaken7050dev/anti-slop-ui"
+        }
+      ]
+    },
+    {
+      "id": "L9",
+      "category": "layout",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Not everything in a card",
+      "test": "≤50% of sections wrapped in card containers; shadows only on elevated or interactive elements",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "CodeMySpec",
+          "url": "https://codemyspec.com/blog/vibe-coded-websites-look-the-same.md"
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "category": "layout",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Trades above the fold",
+      "test": "Headline naming trade + area, tap-to-call, primary CTA, one trust signal; ≤5 services listed above the fold",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Hook Agency",
+          "url": "https://hookagency.com/blog/home-services-mobile-ux-mistakes/"
+        }
+      ]
+    },
+    {
+      "id": "B1",
+      "category": "interaction",
+      "severity": "blocker",
+      "method": "browser",
+      "rule": "Target size",
+      "test": "All interactive targets ≥44×44 CSS px hit area at ≤768px; hard fail <24×24 without the spacing exception",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "W3C 2.5.8",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html"
+        },
+        {
+          "name": "Apple",
+          "url": "https://developer.apple.com/design/tips"
+        }
+      ]
+    },
+    {
+      "id": "B2",
+      "category": "interaction",
+      "severity": "standard",
+      "method": "review",
+      "rule": "One unique primary style",
+      "test": "Exactly one primary button style per view, not reused for other button types, consistent site-wide; secondary is outline/tonal, tertiary is a text link",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Baymard",
+          "url": "https://baymard.com/learn/button-design"
+        }
+      ]
+    },
+    {
+      "id": "B3",
+      "category": "interaction",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Descriptive, verb-first labels",
+      "test": "Banned: Submit, Click here, Go, standalone Learn more/Read more; labels name the outcome (\"Get a free quote\", \"Book a table\", \"Call 01234 567890\")",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://nngroup.com/articles/learn-more-links"
+        },
+        {
+          "name": "NCI",
+          "url": "https://designsystem.cancer.gov/components/button"
+        },
+        {
+          "name": "VA",
+          "url": "https://design.va.gov/content-style-guide/button-labels"
+        }
+      ]
+    },
+    {
+      "id": "B4",
+      "category": "interaction",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Consistent CTA wording",
+      "test": "Primary CTA text identical on every page",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Baymard",
+          "url": "https://baymard.com/learn/button-design"
+        }
+      ]
+    },
+    {
+      "id": "B5",
+      "category": "interaction",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Hero CTA count",
+      "test": "≤1 primary + 1 secondary; for trades the secondary is the phone call",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "B6",
+      "category": "interaction",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "Visible focus",
+      "test": "No `outline: none/0` without a `:focus-visible` replacement; indicator ≥2px solid (≥3px inset) with ≥3:1 change contrast",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "W3C 2.4.13",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html"
+        }
+      ]
+    },
+    {
+      "id": "B7",
+      "category": "interaction",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "Focus not obscured",
+      "test": "With a sticky header, `scroll-padding-top` is set; keyboard tab-through never fully hides the focused element",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "W3C 2.4.11",
+          "url": "https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html"
+        }
+      ]
+    },
+    {
+      "id": "B8",
+      "category": "interaction",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Full state set",
+      "test": "Every control has distinct hover, focus and active states; submit buttons have loading and disabled states and block double submission",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Baymard",
+          "url": "https://baymard.com/learn/button-design"
+        }
+      ]
+    },
+    {
+      "id": "B9",
+      "category": "interaction",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Hover is never required",
+      "test": "No content or action reachable only on hover",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Baymard",
+          "url": "https://baymard.com/learn/button-design"
+        }
+      ]
+    },
+    {
+      "id": "N1",
+      "category": "navigation",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Visible desktop navigation",
+      "test": "At ≥1024px no hamburger; ≤7 top-level items",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://www.nngroup.com/articles/hamburger-menus/"
+        },
+        {
+          "name": "Carleton",
+          "url": "https://carleton.ca/cutheme-docs/intermediate-training/intermediate-training-module-4-site-organization/menu-best-practices/"
+        }
+      ]
+    },
+    {
+      "id": "N2",
+      "category": "navigation",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Combo navigation on mobile",
+      "test": "Primary action (Call/Book/Quote) visible outside the hamburger",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://www.nngroup.com/articles/find-navigation-mobile-even-hamburger/"
+        }
+      ]
+    },
+    {
+      "id": "N3",
+      "category": "navigation",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Labels with information scent",
+      "test": "Concrete nouns from the offer (\"Boiler repair\", \"Menu\", \"Areas we cover\"); zero \"Solutions\"/\"Explore\"",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://www.nngroup.com/articles/category-names-suck/"
+        }
+      ]
+    },
+    {
+      "id": "N4",
+      "category": "navigation",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Sticky header is small and opaque",
+      "test": "Opaque background; mobile height ≤72px",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://www.nngroup.com/articles/sticky-headers/"
+        }
+      ]
+    },
+    {
+      "id": "N5",
+      "category": "navigation",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Phone in header",
+      "test": "Trades: `a[href^=\"tel:+44\"]` with visible number in the header on every page at 375px",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "CallRail",
+          "url": "https://www.callrail.com/blog/optimize-your-website-to-get-more-phone-calls"
+        }
+      ]
+    },
+    {
+      "id": "I1",
+      "category": "imagery",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Every image carries information about this business (premises, team, product/food, completed work)",
+      "test": "Fail purely decorative people imagery",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://www.nngroup.com/articles/photos-as-web-content/"
+        }
+      ]
+    },
+    {
+      "id": "I2",
+      "category": "imagery",
+      "severity": "blocker",
+      "method": "review",
+      "rule": "Banned generic imagery",
+      "test": "Zero laptop-group, handshake, headset or hard-hats-over-blueprint stock; zero 3D blobs or abstract orbs",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "925 Studios",
+          "url": "https://www.925studios.co/blog/ai-slop-web-design-guide"
+        },
+        {
+          "name": "ACS",
+          "url": "https://www.acscreative.com/insights/ai-generated-websites-all-look-the-same/"
+        }
+      ]
+    },
+    {
+      "id": "I3",
+      "category": "imagery",
+      "severity": "blocker",
+      "method": "review",
+      "rule": "No AI-generated people for a real business",
+      "test": "Zero synthetic people in hero, team or testimonial imagery",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "NN/g 2026",
+          "url": "https://nngroup.com/articles/ai-generated-images"
+        }
+      ]
+    },
+    {
+      "id": "I4",
+      "category": "imagery",
+      "severity": "standard",
+      "method": "review",
+      "rule": "One consistent treatment for mixed-source images",
+      "test": "Single tint, duotone, monochrome or grade applied site-wide",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Pitt",
+          "url": "https://www.brand.pitt.edu/node/426"
+        },
+        {
+          "name": "Designmodo",
+          "url": "https://designmodo.com/duotone-website-design/"
+        }
+      ]
+    },
+    {
+      "id": "I5",
+      "category": "imagery",
+      "severity": "standard",
+      "method": "process",
+      "rule": "Low-photo fallback is typographic, not stock",
+      "test": "If <3 usable real photos exist, build a type/colour-led design and issue the shot list",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Dear Designer",
+          "url": "https://deardesigner.substack.com/p/design-without-photography"
+        },
+        {
+          "name": "ATEN",
+          "url": "https://atendesigngroup.com/articles/creating-compelling-designs-limited-photography"
+        }
+      ]
+    },
+    {
+      "id": "I6",
+      "category": "imagery",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Before/after pairs",
+      "test": "Same framing and aspect ratio; slider keyboard-operable with alt text for both states",
+      "evidence": "Sourced (framing); Inferred (a11y)",
+      "sources": [
+        {
+          "name": "hibu",
+          "url": "https://hibu.com/blog/industries/7-tips-to-take-better-before-after-project-photos"
+        }
+      ]
+    },
+    {
+      "id": "I7",
+      "category": "imagery",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Provenance scan",
+      "test": "Flag filenames/metadata containing shutterstock, unsplash, AdobeStock or C2PA AI markers; flag any image reused across sections",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "I8",
+      "category": "imagery",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "Alt text",
+      "test": "Every `<img>` has `alt`; decorative uses `alt=\"\"`; linked images without text have non-empty alt; no alt equal to filename, \"image\", \"photo\", \"image of…\"",
+      "evidence": "Sourced (banned strings inferred)",
+      "sources": [
+        {
+          "name": "W3C decision tree",
+          "url": "https://w3.org/WAI/tutorials/images/decision-tree/"
+        }
+      ]
+    },
+    {
+      "id": "P1",
+      "category": "performance",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "LCP image handled correctly",
+      "test": "Hero is an `<img>` in server HTML (not CSS background or JS-injected), `fetchpriority=\"high\"`, no `loading=\"lazy\"`; ≤2 `fetchpriority=\"high\"` per page",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Chrome",
+          "url": "https://developer.chrome.com/docs/modern-web-guidance/guides/performance/optimize-image-priority"
+        },
+        {
+          "name": "web.dev",
+          "url": "https://web.dev/learn/images/performance-issues"
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "category": "performance",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Lazy-load below the fold",
+      "test": "Every below-fold image has `loading=\"lazy\"`; carousel slides 2+ have `fetchpriority=\"low\"`",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Chrome",
+          "url": "https://developer.chrome.com/docs/modern-web-guidance/guides/performance/optimize-image-priority"
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "category": "performance",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Reserve image space",
+      "test": "100% of `<img>` have width/height or a container `aspect-ratio`",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "web.dev",
+          "url": "https://web.dev/learn/images/performance-issues"
+        }
+      ]
+    },
+    {
+      "id": "P4",
+      "category": "performance",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Modern formats",
+      "test": "Photos via `<picture>` with AVIF → WebP → JPEG, width-descriptor `srcset` and `sizes`; logos and icons SVG",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "web.dev AVIF",
+          "url": "https://web.dev/learn/images/avif"
+        },
+        {
+          "name": "Cloudinary",
+          "url": "https://cloudinary.com/guides/web-performance/avif-vs-webp-4-key-differences-and-how-to-choose"
+        }
+      ]
+    },
+    {
+      "id": "P5",
+      "category": "performance",
+      "severity": "blocker",
+      "method": "browser",
+      "rule": "Core Web Vitals on mobile",
+      "test": "LCP ≤2.5s, INP ≤200ms, CLS ≤0.1 (p75 field data; lab as proxy pre-launch)",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "web.dev",
+          "url": "https://web.dev/articles/defining-core-web-vitals-thresholds"
+        }
+      ]
+    },
+    {
+      "id": "P6",
+      "category": "performance",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Maps are lightweight",
+      "test": "Map embeds lazy-loaded or behind a facade; Directions is a Google Maps link",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "M1",
+      "category": "motion",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Durations",
+      "test": "UI transitions 100–400ms; hover/press ≤200ms; nothing ≥500ms except one deliberate hero moment",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://nngroup.com/articles/animation-duration"
+        }
+      ]
+    },
+    {
+      "id": "M2",
+      "category": "motion",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Easing",
+      "test": "Ease-out/decelerate for entering, ease-in/accelerate for exiting; no `linear` except progress and spinners",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Material",
+          "url": "https://m1.material.io/motion/duration-easing.html"
+        }
+      ]
+    },
+    {
+      "id": "M3",
+      "category": "motion",
+      "severity": "blocker",
+      "method": "browser",
+      "rule": "No gated content",
+      "test": "Body text, headings, prices, phone numbers and CTAs visible at first paint; reveals on supporting media only, fire once",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://www.nngroup.com/articles/scroll-animations/"
+        }
+      ]
+    },
+    {
+      "id": "M4",
+      "category": "motion",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Banned motion fingerprint",
+      "test": "Zero: fade-up on every section, staggered reveals on every grid, scroll-animated counters, marquee logo strips, parallax on >1 section or any parallax on mobile, custom cursor, animated blob background, typewriter headline",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "925 Studios",
+          "url": "https://www.925studios.co/blog/ai-slop-web-design-guide"
+        },
+        {
+          "name": "Master.dev",
+          "url": "https://blog.master.dev/death-to-scroll-fade/"
+        }
+      ]
+    },
+    {
+      "id": "M5",
+      "category": "motion",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "Reduced motion respected",
+      "test": "With `prefers-reduced-motion: reduce` emulated, nothing translates, scales, parallaxes or auto-scrolls; JS checks `matchMedia`",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "W3C C39",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/css/C39.html"
+        },
+        {
+          "name": "W3C SCR40",
+          "url": "https://www.w3.org/WAI/WCAG22/Techniques/client-side-script/SCR40"
+        }
+      ]
+    },
+    {
+      "id": "M6",
+      "category": "motion",
+      "severity": "blocker",
+      "method": "review",
+      "rule": "Pause control",
+      "test": "Anything auto-moving for >5s (carousel, video background, marquee) has a visible pause",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "WCAG 2.2, 2.2.2",
+          "url": "https://www.w3.org/TR/WCAG22/"
+        }
+      ]
+    },
+    {
+      "id": "M7",
+      "category": "motion",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Compositor-only animation",
+      "test": "Keyframes and transitions target only `transform` and `opacity`; no global `will-change`",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "web.dev",
+          "url": "https://web.dev/articles/stick-to-compositor-only-properties-and-manage-layer-count"
+        }
+      ]
+    },
+    {
+      "id": "M8",
+      "category": "motion",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Lightweight motion stack",
+      "test": "Prefer CSS and View Transitions; any animation JS ≤10kB gzip, loaded after LCP",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Motion",
+          "url": "https://motion.dev/docs/feature-comparison"
+        }
+      ]
+    },
+    {
+      "id": "F1",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Short enquiry forms",
+      "test": "≤6 visible inputs on lead forms (default 3–5)",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "Baymard",
+          "url": "https://baymard.com/research-articles/checkout-flow-average-form-fields"
+        }
+      ]
+    },
+    {
+      "id": "F2",
+      "category": "conversion",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "Visible labels",
+      "test": "Every input has a `<label>` or `aria-labelledby`; fail placeholder-only labels",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://www.nngroup.com/articles/form-design-placeholders/"
+        }
+      ]
+    },
+    {
+      "id": "F3",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Mark required and optional",
+      "test": "Required marked with asterisk + legend + `required`; optional fields say \"(optional)\"",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Baymard",
+          "url": "https://baymard.com/blog/required-optional-form-fields"
+        }
+      ]
+    },
+    {
+      "id": "F4",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Inline, specific errors",
+      "test": "Validate on blur; error text adjacent and linked via `aria-describedby`; entered data kept; focus moves to first error",
+      "evidence": "Sourced (mechanics inferred)",
+      "sources": [
+        {
+          "name": "Baymard",
+          "url": "https://baymard.com/blog/input-fields"
+        },
+        {
+          "name": "NN/g",
+          "url": "https://nngroup.com/articles/web-form-design/"
+        }
+      ]
+    },
+    {
+      "id": "F5",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Correct input types",
+      "test": "`type=tel/email`, `autocomplete=name/tel/email/postal-code`",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "F6",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Multi-step only when long",
+      "test": "Steps only with 10–15+ fields; progress indicator; data kept on Back",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Baymard",
+          "url": "https://baymard.com/blog/checkout-form-optimization"
+        }
+      ]
+    },
+    {
+      "id": "F7",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Useful success state",
+      "test": "Confirms receipt, says what happens next and when, repeats the phone number, fires an analytics event",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "F8",
+      "category": "conversion",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "UK GDPR/PECR",
+      "test": "Privacy notice link by submit; marketing opt-in separate, unticked and optional; zero `checked` consent boxes",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "ICO",
+          "url": "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/consent/what-is-valid-consent/"
+        },
+        {
+          "name": "ICO PECR",
+          "url": "https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guidance-on-direct-marketing-using-electronic-mail/how-do-we-comply-with-the-pecr-electronic-mail-marketing-rules/"
+        }
+      ]
+    },
+    {
+      "id": "F9",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "static",
+      "rule": "No consent checkbox merely to answer an enquiry",
+      "test": "No mandatory consent tick on enquiry forms",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "ICO",
+          "url": "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/consent/what-is-valid-consent/"
+        }
+      ]
+    },
+    {
+      "id": "F10",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "First screen does the job",
+      "test": "At 375×667: H1 (service + location), primary CTA and phone number visible",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "NN/g",
+          "url": "https://www.nngroup.com/articles/scrolling-and-attention/"
+        }
+      ]
+    },
+    {
+      "id": "F11",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "review",
+      "rule": "CTA repetition",
+      "test": "Primary CTA after each major section and at page end",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "F12",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Trackable phone links",
+      "test": "`tel:+44…` in E.164 format; click-to-call, WhatsApp and booking clicks fire analytics events",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Google",
+          "url": "https://developers.google.com/search/docs/appearance/structured-data/local-business"
+        }
+      ]
+    },
+    {
+      "id": "F13",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "review",
+      "rule": "WhatsApp is secondary",
+      "test": "Never the only contact method; monitored hours shown",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "F14",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Missed-call fallback for emergency trades",
+      "test": "Callback form or stated reply time next to the phone CTA",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Invoca",
+          "url": "https://invoca.com/reports/the-invoca-home-services-lead-conversion-benchmarks-report-2026"
+        }
+      ]
+    },
+    {
+      "id": "F15",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "review",
+      "rule": "Restaurant essentials",
+      "test": "Book, Menu (HTML, not PDF-only), Hours and Directions one tap from the home page on mobile",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "F16",
+      "category": "conversion",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "Mobile sticky action bar",
+      "test": "1–2 actions, ≥44px targets, never covers content or cookie controls; A/B test before treating as fixed",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "R1",
+      "category": "trust",
+      "severity": "blocker",
+      "method": "brief",
+      "rule": "No invented reviews",
+      "test": "Testimonials verbatim from a client-supplied source with source and date recorded; zero invented names, towns, star averages or counts; missing reviews become `[CLIENT TO SUPPLY]`, which blocks launch",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "CMA208",
+          "url": "https://www.gov.uk/government/publications/fake-reviews-cma208"
+        },
+        {
+          "name": "ASA",
+          "url": "https://www.asa.org.uk/advice-online/testimonials-and-endorsements.html"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "category": "trust",
+      "severity": "blocker",
+      "method": "review",
+      "rule": "No misleading review presentation",
+      "test": "No 5-star-only filtering; aggregates show source and count (\"4.9 on Google from 212 reviews\") and are dated or live-linked; link to the full profile",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "CMS on CMA208",
+          "url": "https://cms.law/en/gbr/legal-updates/no-more-faux-five-stars-the-dmcc-act-bans-fake-reviews"
+        },
+        {
+          "name": "ASA",
+          "url": "https://www.asa.org.uk/news/five-star-fiction-the-new-rules-on-fake-reviews.html"
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "category": "trust",
+      "severity": "blocker",
+      "method": "review",
+      "rule": "No review incentives",
+      "test": "No reward tied to reviews; a neutral \"leave us a review\" link only",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "CMS",
+          "url": "https://cms.law/en/gbr/legal-updates/no-more-faux-five-stars-the-dmcc-act-bans-fake-reviews"
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "category": "trust",
+      "severity": "standard",
+      "method": "static",
+      "rule": "No self-serving review schema",
+      "test": "Zero `aggregateRating`/`review` markup for the business's own testimonials",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Google",
+          "url": "https://developers.google.com/search/docs/appearance/structured-data/local-business"
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "category": "trust",
+      "severity": "blocker",
+      "method": "static",
+      "rule": "Company disclosures (limited companies)",
+      "test": "Every-page footer shows registered name, company number, part of UK registered and registered office (not a PO Box), matching Companies House",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "SI 2015/17 Part 6",
+          "url": "https://www.legislation.gov.uk/uksi/2015/17/part/6"
+        },
+        {
+          "name": "GOV.UK",
+          "url": "https://www.gov.uk/limited-company-formation/company-address"
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "category": "trust",
+      "severity": "blocker",
+      "method": "brief",
+      "rule": "Accreditation logos",
+      "test": "Shown only with verified entitlement plus registration number, linked to the register; evidence stored in brief",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Business Companion",
+          "url": "https://www.businesscompanion.info/en/quick-guides/miscellaneous/membership-logos-and-claims-of-approval"
+        },
+        {
+          "name": "HSE",
+          "url": "https://www.hse.gov.uk/Gas/domestic/faqs.htm"
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "category": "trust",
+      "severity": "standard",
+      "method": "brief",
+      "rule": "Food hygiene rating",
+      "test": "Restaurants rated 4–5 show the FHRS badge or link to ratings.food.gov.uk",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "GOV.UK FHRS",
+          "url": "https://www.gov.uk/government/publications/food-hygiene-rating-scheme/food-hygiene-rating-scheme"
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "category": "trust",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Consistent NAP and hours",
+      "test": "Name, address, phone and hours identical across header, footer, contact page, schema and Google Business Profile",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "R9",
+      "category": "trust",
+      "severity": "standard",
+      "method": "static",
+      "rule": "LocalBusiness JSON-LD",
+      "test": "Most specific subtype (array if several), `telephone` with +44, `geo` ≥5 decimals, `openingHoursSpecification`; `servesCuisine` and `menu` for restaurants",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Google",
+          "url": "https://developers.google.com/search/docs/appearance/structured-data/local-business"
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "category": "trust",
+      "severity": "standard",
+      "method": "brief",
+      "rule": "Concrete trust details",
+      "test": "Real team/premises photo, service area, years trading, insurance level and named guarantee shown where the brief supplies them",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "D1",
+      "category": "process",
+      "severity": "standard",
+      "method": "process",
+      "rule": "Per-client design contract",
+      "test": "DTCG-format token file plus DESIGN.md (4–6 role colours with artefact source, fonts with rationale, layout idea, one signature detail) exists before build",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "W3C DTCG",
+          "url": "https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/"
+        },
+        {
+          "name": "avoid-ai-design",
+          "url": "https://github.com/funboy322/avoid-ai-design"
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "category": "process",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Tokens only",
+      "test": "Stylelint: zero raw hex colours or px font sizes outside the token file",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "Evil Martians",
+          "url": "https://evilmartians.com/chronicles/oklch-in-css-why-quit-rgb-hsl"
+        }
+      ]
+    },
+    {
+      "id": "D3",
+      "category": "process",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Tell scanner",
+      "test": "<6 AI tells per page and zero P0 failures",
+      "evidence": "Sourced, threshold inferred",
+      "sources": [
+        {
+          "name": "avoid-ai-design",
+          "url": "https://github.com/funboy322/avoid-ai-design"
+        }
+      ]
+    },
+    {
+      "id": "D4",
+      "category": "process",
+      "severity": "standard",
+      "method": "agency",
+      "rule": "Cross-client diff",
+      "test": "Heading font, primary hue, radius and layout signature must not all match any existing client",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "D5",
+      "category": "process",
+      "severity": "standard",
+      "method": "process",
+      "rule": "Structural spec before generation",
+      "test": "Section list, data density, asymmetry and responsive rules written before the agent generates layout",
+      "evidence": "Sourced",
+      "sources": [
+        {
+          "name": "DEV, Gerasimov",
+          "url": "https://dev.to/maxgeris/why-ai-generated-sites-look-alike-and-which-design-patterns-libraries-and-examples-shape-their-3cej"
+        }
+      ]
+    },
+    {
+      "id": "D6",
+      "category": "process",
+      "severity": "standard",
+      "method": "process",
+      "rule": "Brief completeness gate",
+      "test": "Owner voice samples, 5+ real reviews, services and price ranges, areas served, accreditation numbers, years trading, team names, hours source and ≥3 real photos (or the I5 fallback) present before build",
+      "evidence": "Inferred",
+      "sources": []
+    },
+    {
+      "id": "D7",
+      "category": "process",
+      "severity": "standard",
+      "method": "process",
+      "rule": "Living blocklists",
+      "test": "Lexicon, font and palette blocklists versioned and reviewed each model generation",
+      "evidence": "Inferred",
+      "sources": [
+        {
+          "name": "Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"
+        }
+      ]
+    }
+  ]
+}

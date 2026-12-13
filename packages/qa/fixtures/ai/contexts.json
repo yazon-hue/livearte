@@ -1,0 +1,7 @@
+{
+  "plumber": { "sector": "trades", "serviceKeywords": ["plumber", "plumbing", "boiler", "heating"], "areas": ["Leeds"], "phoneE164": "+441134960123", "company": { "legalForm": "ltd", "registeredName": "AquaFlow Plumbing Ltd", "number": "08123456", "registeredIn": "England and Wales", "registeredOfficePostcode": "LS4 2AB" } },
+  "restaurant": { "sector": "restaurant", "serviceKeywords": ["italian", "restaurant", "trattoria"], "areas": ["York"], "phoneE164": "+441904555123", "company": { "legalForm": "sole_trader" } },
+  "accountant": { "sector": "professional", "serviceKeywords": ["accountant", "accountants", "accounting", "bookkeeping"], "areas": ["Bristol"], "phoneE164": "+441179555123", "company": { "legalForm": "ltd", "registeredName": "Ledgerly Ltd", "number": "12345678", "registeredIn": "England and Wales", "registeredOfficePostcode": "BS1 4DJ" } },
+  "groomer": { "sector": "other", "serviceKeywords": ["dog groom", "grooming", "groomer"], "areas": ["Norwich"], "phoneE164": "+441603555123", "company": { "legalForm": "sole_trader" } },
+  "electrician": { "sector": "trades", "serviceKeywords": ["electrician", "electrical"], "areas": ["Cardiff"], "phoneE164": "+442920180000", "company": { "legalForm": "ltd", "registeredName": "BrightSpark Electrical Ltd", "number": "09876543", "registeredIn": "England and Wales", "registeredOfficePostcode": "CF10 1AA" } }
+}

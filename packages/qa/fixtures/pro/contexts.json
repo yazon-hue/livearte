@@ -1,0 +1,41 @@
+{
+  "plumber": {
+    "sector": "trades",
+    "serviceKeywords": ["boiler", "plumber", "heating", "gas safe"],
+    "areas": ["Leeds", "Horsforth", "Headingley"],
+    "phoneE164": "+441134960123",
+    "properNouns": ["Gas Safe", "Worcester Bosch"],
+    "company": { "legalForm": "ltd", "registeredName": "Kirkstall Heating Ltd", "number": "08123456", "registeredIn": "England and Wales", "registeredOfficePostcode": "LS4 2AB" }
+  },
+  "restaurant": {
+    "sector": "restaurant",
+    "serviceKeywords": ["venetian", "italian", "small plates", "restaurant"],
+    "areas": ["York", "Micklegate"],
+    "phoneE164": "+441904555123",
+    "properNouns": ["Venetian", "Italian"],
+    "company": { "legalForm": "sole_trader" }
+  },
+  "accountant": {
+    "sector": "professional",
+    "serviceKeywords": ["accountant", "accountants", "accounting"],
+    "areas": ["Bristol"],
+    "phoneE164": "+441179555123",
+    "properNouns": ["Self Assessment", "HMRC"],
+    "company": { "legalForm": "ltd", "registeredName": "Harbourside Accounts Ltd", "number": "11223344", "registeredIn": "England and Wales", "registeredOfficePostcode": "BS1 4DJ" }
+  },
+  "groomer": {
+    "sector": "other",
+    "serviceKeywords": ["dog grooming", "groomer", "grooming"],
+    "areas": ["Norwich"],
+    "phoneE164": "+441603555123",
+    "company": { "legalForm": "sole_trader" }
+  },
+  "electrician": {
+    "sector": "trades",
+    "serviceKeywords": ["electrician", "rewire", "rewires", "fuse board"],
+    "areas": ["Cardiff"],
+    "phoneE164": "+442920180000",
+    "properNouns": ["NICEIC"],
+    "company": { "legalForm": "ltd", "registeredName": "Taff Vale Electrical Ltd", "number": "13579246", "registeredIn": "England and Wales", "registeredOfficePostcode": "CF24 4HS" }
+  }
+}

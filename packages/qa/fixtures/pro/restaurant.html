@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Osteria Micklegate | Venetian small plates in York</title>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Restaurant","name":"Osteria Micklegate","telephone":"+44 1904 555 123",
+ "address":{"@type":"PostalAddress","streetAddress":"41 Micklegate","addressLocality":"York","postalCode":"YO1 6JH","addressCountry":"GB"},
+ "geo":{"@type":"GeoCoordinates","latitude":53.95731,"longitude":-1.08702},
+ "servesCuisine":["Italian","Venetian"],"menu":"https://osteriamicklegate.example/menu/",
+ "openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Wednesday","Thursday","Friday","Saturday"],"opens":"17:00","closes":"22:30"},{"@type":"OpeningHoursSpecification","dayOfWeek":"Sunday","opens":"12:00","closes":"16:00"}]}
+</script>
+<style>
+  @font-face { font-family: "Cormorant"; src: url("/fonts/cormorant-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+  @font-face { font-family: "Literata"; src: url("/fonts/literata-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Literata"; src: url("/fonts/literata-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+  :root {
+    --lagoon: oklch(0.36 0.06 200);
+    --brick: oklch(0.52 0.13 35);
+    --stone: oklch(0.95 0.01 80);
+    --ink: oklch(0.2 0.02 200);
+    --rule: oklch(0.5 0.03 200);
+    --radius: 2px;
+  }
+  body { font-family: "Literata", Georgia, serif; font-size: 1.0625rem; line-height: 1.55; background: var(--stone); color: var(--ink); margin: 0; }
+  h1, h2 { font-family: "Cormorant", Georgia, serif; font-weight: 600; line-height: 1.05; }
+  h1 { font-size: clamp(3rem, 2rem + 5vw, 5.5rem); margin: 0 0 1.5rem; }
+  h2 { font-size: 2.25rem; }
+  p { max-width: 60ch; }
+  header { display: flex; justify-content: space-between; padding: 1rem 2rem; border-bottom: 1px solid var(--rule); }
+  header a { color: var(--ink); margin-left: 1.5rem; }
+  .opening { display: grid; grid-template-columns: 1fr 1fr; gap: 0; min-height: 70vh; }
+  .opening .words { padding: 4rem 2rem; align-self: end; }
+  .smallcaps { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.8125rem; }
+  .book { background: var(--brick); color: var(--stone); padding: 0.75rem 1.5rem; border-radius: var(--radius); display: inline-block; transition: background-color 120ms ease-out; }
+  .book:hover { background: var(--lagoon); }
+  a:focus-visible { outline: 3px solid var(--brick); outline-offset: 3px; }
+  .dishes { padding: 6rem 2rem; columns: 2 24rem; column-gap: 4rem; }
+  .dishes h3 { font-family: "Literata", serif; font-weight: 700; font-size: 1.125rem; margin: 2rem 0 0.25rem; }
+  .visit { padding: 4rem 2rem; background: var(--lagoon); color: var(--stone); display: grid; grid-template-columns: 2fr 3fr; gap: 3rem; }
+  .visit a { color: var(--stone); }
+  footer { padding: 2rem; font-size: 1rem; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">Osteria Micklegate</a>
+  <nav><a href="/menu/">Menu</a><a href="#visit">Hours and directions</a><a href="/book/">Book a table</a></nav>
+</header>
+<main>
+  <section class="opening">
+    <picture>
+      <source type="image/avif" srcset="/img/sarde-in-saor-900.avif 900w, /img/sarde-in-saor-1400.avif 1400w" sizes="50vw">
+      <img src="/img/sarde-in-saor-1400.jpg" alt="Sarde in saor on a blue-rimmed plate, onions and raisins piled on the sardines" width="1400" height="1750" fetchpriority="high">
+    </picture>
+    <div class="words">
+      <p class="smallcaps">Micklegate, York</p>
+      <h1>Venetian small plates and Italian wine in York</h1>
+      <p>Chiara cooks the bar food of Venice: cicchetti, fried fish and slow risotto. Twenty-eight seats, a short wine list and a menu that changes every Wednesday.</p>
+      <a class="book" data-cta="primary" href="/book/">Book a table</a>
+    </div>
+  </section>
+
+  <section class="dishes">
+    <h2>On this week</h2>
+    <h3>Sarde in saor, £9</h3>
+    <p>Whitby sardines, sweet-sour onions, pine nuts and raisins.</p>
+    <h3>Risotto al nero, £17</h3>
+    <p>Cuttlefish ink, lemon and parsley. Takes twenty minutes, so we start it when you order.</p>
+    <h3>Fritto misto, £14</h3>
+    <p>Squid, prawns and courgette flowers in a light batter.</p>
+    <p><a href="/menu/">See the full menu</a>. Tell us about allergies when you book. Our dishes can contain all 14 major allergens.</p>
+  </section>
+
+  <section class="visit" id="visit">
+    <div>
+      <h2>Hours and directions</h2>
+      <p>Wednesday to Saturday, 5pm to 10.30pm. Sunday lunch, 12pm to 4pm. Closed Monday and Tuesday.</p>
+      <p>41 Micklegate, York YO1 6JH. Five minutes from the station. <a href="https://maps.google.com/?q=41+Micklegate+York">Get directions</a>.</p>
+      <p>Call <a href="tel:+441904555123">01904 555 123</a>.</p>
+    </div>
+    <div>
+      <blockquote>"The risotto al nero is worth the wait." <cite>Review on Google, October 2026</cite></blockquote>
+      <p><a href="https://ratings.food.gov.uk/">Food hygiene rating 5</a> (City of York Council, inspected June 2026).</p>
+    </div>
+  </section>
+</main>
+<footer><p>Osteria Micklegate is run by Chiara Bassi. <a href="/privacy/">Privacy notice</a></p></footer>
+</body>
+</html>

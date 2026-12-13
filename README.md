@@ -11,6 +11,9 @@ The operating system for Livearte, an autonomous web agency. Architecture, agent
 | `apps/dashboard` | Your private dashboard (Next.js) |
 | `packages/config` | Environment validation, logging, Sentry, heartbeats |
 | `packages/db` | Database schema, migrations, queries |
+| `packages/core` | Business rules: £1,000 policy engine, state machines, commands, task queue, outbox, watchdog |
+| `packages/qa` | Website QA checker: runs the static rules of the rubric on a built site (`pnpm qa:check <dir>`) |
+| `skills/livearte-website-builds` | The design and build standard the website agents follow, with its QA rubric |
 | `tests/` | Integration tests against a real Postgres |
 | `research_notes/`, `reports/` | Design research behind the Livearte website standards |
 

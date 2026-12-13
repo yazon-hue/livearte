@@ -82,7 +82,23 @@ You need these accounts. Each step says exactly what to copy where.
 - **Lapsed approvals:** requests over £1,000 that you don't answer within 72 hours lapse as "not pursued". They are never auto-approved.
 - **The audit log is permanent.** The database refuses any edit or deletion.
 
-## 8. Known limits at this stage
+## 8. Website standards (M2)
+
+- **Checking a built site:**
+
+  ```powershell
+  pnpm qa:check <folder> --context brief-context.json
+  ```
+
+  Exit code 0 means it passes the static rules. Add `--json` for machine-readable output.
+- **Changing a rule:**
+  1. Edit `skills/livearte-website-builds/qa-rubric.json`.
+  2. Run `pnpm skill:rules` to regenerate `references/rules.md`.
+  3. Run `pnpm test`. The tests fail if the rubric, the checker and the readable rules disagree.
+- **Updating blocklists** (rule D7, at each new model generation): edit `blocklists.json`, then run `pnpm qa:calibrate`. All AI fixtures must still fail and all professional fixtures still pass.
+- **A false positive on a real client site:** don't weaken the rule. Add a small fixture or mutation test showing the case, fix the check, and confirm calibration still holds.
+
+## 9. Known limits at this stage
 
 - Until M7, the dashboard uses a single password (HTTP Basic over HTTPS). M7 replaces it with passkey sign-in.
-- The QA runner service arrives with M3, when it has real checks to run.
+- The QA runner service arrives with M3. Until then, only the 57 static rules are automated. The browser rules (contrast, target sizes, Core Web Vitals) and the agent's review rules are written down but not yet run.

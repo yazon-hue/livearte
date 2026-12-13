@@ -1,0 +1,27 @@
+{
+  "name": "@livearte/qa",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "livearte-qa": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "tsx src/cli.ts",
+    "calibrate": "tsx src/calibrate.ts"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "culori": "^4.0.2",
+    "domhandler": "^6.0.1",
+    "postcss": "^8.5.35"
+  },
+  "devDependencies": {
+    "@types/culori": "^4.0.1",
+    "tsx": "^4.23.15"
+  }
+}

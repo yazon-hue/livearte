@@ -9,6 +9,26 @@ Status: **approved 13 Dec 2026** · Living document: update it with every milest
 | M0 Foundations | **Code complete, verified locally; not yet deployed** | Monorepo (pnpm), `api`, `worker` (pg-boss), `dashboard` (Next.js, temporary password gate), shared config and DB packages, first migration, CI workflow, Railway config-as-code, runbook. 15 tests pass, including real-Postgres integration tests; a crash and restart test was run by hand. Deployment waits on GitHub and Railway accounts (see `docs/RUNBOOK.md` §1). The QA runner service moves to M3, when it has real checks to run. |
 | M1 Core domain + orchestrator | **Code complete, verified locally; not yet deployed** | See "M1 as built" below. 81 tests pass; policy code has 100% branch coverage, and CI enforces it. |
 | Research for M2 | Done | `reports/Professional vs AI website design.md`: about 107 testable rules, each marked sourced or inferred |
+| M2 Design standards + skill | **Approved by the owner 13 Dec 2026, all eight judgement calls as proposed** | See "M2 as built" below and `docs/M2-SIGNOFF.md`. 82 QA tests pass. The rubric fails all 5 AI-default reference pages and passes all 5 professional ones. |
+
+### M2 as built
+
+| Piece | Where | Notes |
+|---|---|---|
+| The skill | `skills/livearte-website-builds/SKILL.md` | The Builder's authority: workflow, hard gates and how each rule is checked |
+| References | `skills/livearte-website-builds/references/` | Copywriting, visual system, conversion and trust, sector requirements. `rules.md` is generated from the rubric (`pnpm skill:rules`), and a test fails if it is stale. |
+| Rubric | `skills/livearte-website-builds/qa-rubric.json` | 121 rules: 25 blockers, 96 standard. Each has a method: static 57, browser 22, review 24, process 8, brief 7, agency 3. Pass = zero blockers and at most 5 standard failures per page. |
+| Blocklists | `skills/livearte-website-builds/blocklists.json` | Versioned word, pattern, font, palette, label and marker lists, shared by the skill and the checker (rule D7: review each model generation) |
+| Templates | `skills/livearte-website-builds/templates/` | DESIGN.md (the design contract), tokens.json (W3C DTCG), structure.md (structure spec), brief-context.json (checker input) |
+| Static checker | `packages/qa` | Checks all 57 static rules on built HTML and CSS. CLI: `pnpm qa:check <dir or url> --context brief-context.json`. A rule it can't run (e.g. missing brief data) is reported as skipped, never as passed, and a crashing check counts as a failure. |
+| Calibration | `packages/qa/fixtures/{ai,pro}/`, `pnpm qa:calibrate` | Five AI-default pages (2–8 blockers, 16–26 standard failures each) and five professional pages (0 failures each). A mutation suite injects 58 single defects into a passing page and checks each is caught by the right rule. |
+
+**Calibration against real sites.** I ran only the sector-independent rules on six live sites: GOV.UK, Stripe, Linear, Basecamp, Collins and Mailchimp. None of them passed every Livearte rule. That is expected, because the rubric is a house standard for small-business client sites, not a measure of design quality. The hits fell into three groups:
+- Deliberate brand choices that would be wrong for a local client: Stripe's purple gradients and bento grid, and Mailchimp's pricing tiers and marquee.
+- Real accessibility faults: missing alt text, and focus outlines removed with nothing in their place.
+- Four false positives, all fixed: "the best" in ordinary phrases, "©" read as an emoji, GOV.UK's standard "Continue" button, and a font check that misfired when CSS variables couldn't be resolved.
+
+The full rendered-browser calibration (contrast, target sizes, Core Web Vitals) comes with the QA runner in M3.
 
 ### M1 as built
 
@@ -33,7 +53,7 @@ Status: **approved 13 Dec 2026** · Living document: update it with every milest
 | Item | State |
 |---|---|
 | Code repository | None. Greenfield. This folder is the new repo root. |
-| `livearte website builds` skill | Does not exist yet. Being written from the Phase 1.2 research (in progress, `research_notes/`). Becomes the build agent's authority and the QA rubric's source. |
+| `livearte website builds` skill | Built in M2 (`skills/livearte-website-builds/`) from the Phase 1.2 research. It is the build agent's authority and the QA rubric's source. |
 | Accounts you have | Business email domain; hosting for client sites (provider TBC — decision D3). |
 | Accounts still needed | Anthropic API (Console), Stripe, Railway, GitHub, Postmark, Google Cloud (Places API), Sentry, Companies House API key (free). |
 | Local tooling | Node 26, Python 3.15. **Git is not installed**: needed before M0. |
