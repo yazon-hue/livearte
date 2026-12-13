@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { baseEnvSchema, captureError, createLogger, initSentry, loadEnv } from "@livearte/config";
 import { createDb, pingDb, recordHeartbeat } from "@livearte/db";
-import { currentTerms } from "@livearte/core";
+import { currentPrivacyNotice, currentTerms } from "@livearte/core";
 import { r2Store, stripeGateway, verifyStripeEvent } from "@livearte/integrations";
 import { buildServer } from "./server";
 
@@ -29,6 +29,7 @@ const app = buildServer({
     payments: stripeGateway,
     publicUrl: env.PUBLIC_URL ?? `http://localhost:${env.PORT}`,
     terms: () => currentTerms(),
+    privacy: () => currentPrivacyNotice(),
     verifyStripe: verifyStripeEvent,
     store: r2Store(),
     contactEmail: env.PUBLIC_CONTACT_EMAIL,

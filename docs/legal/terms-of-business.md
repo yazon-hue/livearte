@@ -1,14 +1,14 @@
 ---
-version: 2026-12-13-draft
+version: 2026-12-13
 ---
 
 # Livearte terms of business
 
-> **Draft for the owner and a solicitor to review.** The customer portal won't let anyone accept these terms while any `[CONFIRM: …]` marker remains. Replace each marker, have the whole document reviewed, then change the version above.
+> **Draft for the owner and a solicitor to review.** Not yet reviewed by a solicitor. The customer portal won't let anyone accept these terms while any `[CONFIRM: …]` marker remains. Each time you change them, change the version above: every acceptance records the version the customer agreed to.
 
 ## 1. Who we are
 
-Livearte is [CONFIRM: your legal name, e.g. "Jane Smith trading as Livearte" or "Livearte Ltd, company number …"], of [CONFIRM: your trading address]. You can contact us at livearte.net@gmail.com.
+Livearte is the trading name of Vincent Reineke, a sole trader, of Unit Z, Castle Lane West, Bournemouth BH8 9UZ. You can contact us at livearte.net@gmail.com.
 
 "You" means the business or person named on the quote.
 
@@ -23,7 +23,7 @@ Livearte is [CONFIRM: your legal name, e.g. "Jane Smith trading as Livearte" or 
 1. A quote is valid for 30 days.
 2. You accept a quote by accepting these terms in the customer portal and paying the deposit shown. Work starts only once the deposit has cleared.
 3. The balance is due before your site goes live. Until it's paid, your site stays on a private preview link.
-4. Prices are in pounds sterling. [CONFIRM: "We are not VAT registered" or "Prices exclude VAT at the current rate"].
+4. Prices are in pounds sterling. We are not registered for VAT, so no VAT is added.
 5. Card payments are taken by Stripe. We never see or store your card details.
 
 ## 4. What we need from you
@@ -62,8 +62,8 @@ If you're buying as an individual rather than for a business, you can cancel wit
 
 ## 11. Your data
 
-We use your information to deliver your project, as explained in our privacy notice: [CONFIRM: link to your privacy notice].
+We use your information to deliver your project, as explained in our [privacy notice](/privacy).
 
 ## 12. Law
 
-These terms are governed by the law of [CONFIRM: "England and Wales" or "Scotland" or "Northern Ireland"], and its courts have jurisdiction.
+These terms are governed by the law of England and Wales, and its courts have jurisdiction.

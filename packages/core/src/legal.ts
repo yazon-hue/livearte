@@ -9,15 +9,15 @@ export interface Terms {
   unconfirmed: string[];
 }
 
-function findTermsFile(): string {
-  const rel = join("docs", "legal", "terms-of-business.md");
+function findLegalFile(name: string): string {
+  const rel = join("docs", "legal", name);
   if (process.env.LIVEARTE_ROOT) return join(process.env.LIVEARTE_ROOT, rel);
   let dir = dirname(fileURLToPath(import.meta.url));
   for (let i = 0; i < 8; i++) {
     if (existsSync(/*turbopackIgnore: true*/ join(dir, rel))) return join(dir, rel);
     dir = dirname(dir);
   }
-  throw new Error("Couldn't find docs/legal/terms-of-business.md; set LIVEARTE_ROOT to the repo root");
+  throw new Error(`Couldn't find docs/legal/${name}; set LIVEARTE_ROOT to the repo root`);
 }
 
 export function parseTerms(text: string): Terms {
@@ -30,6 +30,11 @@ export function parseTerms(text: string): Terms {
 }
 
 /** Your current terms of business, read fresh so an edit takes effect without a deploy step. */
-export function currentTerms(file = findTermsFile()): Terms {
+export function currentTerms(file = findLegalFile("terms-of-business.md")): Terms {
+  return parseTerms(readFileSync(/*turbopackIgnore: true*/ file, "utf8"));
+}
+
+/** Your privacy notice, in the same format (front matter version, owner-only draft note stripped). */
+export function currentPrivacyNotice(file = findLegalFile("privacy-notice.md")): Terms {
   return parseTerms(readFileSync(/*turbopackIgnore: true*/ file, "utf8"));
 }

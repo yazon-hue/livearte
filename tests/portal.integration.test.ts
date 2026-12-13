@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema } from "@livearte/db";
 import {
+  currentPrivacyNotice,
   currentTerms,
   EXAMPLE_REQUIREMENTS,
   formFromRequirements,
@@ -16,6 +17,7 @@ import {
   type Terms,
 } from "@livearte/core";
 import { r2Store, stripeGateway, verifyStripeEvent, type AssetStore, type CheckoutRequest, type PaymentGateway } from "@livearte/integrations";
+import { renderLegal } from "../apps/api/src/portal";
 import { buildServer } from "../apps/api/src/server";
 import { freshDb } from "./helpers";
 
@@ -62,6 +64,7 @@ beforeAll(async () => {
       payments: { createCheckout: (r) => gateway.createCheckout(r) },
       publicUrl: "https://portal.example",
       terms: () => terms,
+      privacy: () => currentPrivacyNotice(),
       verifyStripe: verifyStripeEvent,
       store: { put: (k, b, t) => store.put(k, b, t), get: (k) => store.get(k) },
       contactEmail: "hello@livearte.example",
@@ -125,11 +128,19 @@ describe("portal links", () => {
 });
 
 describe("terms", () => {
-  it("your draft terms can't be accepted until every [CONFIRM] is filled in", async () => {
-    const draft = currentTerms();
-    expect(draft.version).toBe("2026-12-13-draft");
-    expect(draft.unconfirmed.length).toBeGreaterThan(0);
-    expect(draft.markdown).not.toContain("Draft for the owner");
+  it("your real terms and privacy notice are complete, and the owner's review note never shows", () => {
+    for (const doc of [currentTerms(), currentPrivacyNotice()]) {
+      expect(doc.unconfirmed).toEqual([]);
+      expect(doc.version).toBe("2026-12-13");
+      expect(doc.markdown).not.toContain("Draft for the owner");
+    }
+    expect(currentTerms().markdown).toContain("trading name of Vincent Reineke, a sole trader");
+    expect(currentTerms().markdown).not.toMatch(/\bLtd\b/);
+  });
+
+  it("terms with [CONFIRM] gaps can't be accepted", async () => {
+    const draft = parseTerms("---\nversion: d1\n---\n> **Draft for the owner.**\n# T\n\nLivearte is [CONFIRM: your legal name].\n");
+    expect(draft.unconfirmed).toEqual(["your legal name"]);
     expect(parseTerms("---\nversion: v2\n---\n# T\n").unconfirmed).toEqual([]);
 
     terms = draft;
@@ -144,6 +155,23 @@ describe("terms", () => {
     } finally {
       terms = READY_TERMS;
     }
+  });
+});
+
+describe("privacy notice", () => {
+  it("is public, linked from every portal page, and renders its tables", async () => {
+    const res = await app.inject("/privacy");
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain("<h2>Who we share it with</h2>");
+    expect(res.body).toContain('<th scope="col">Lawful basis</th>');
+    expect(res.headers["referrer-policy"]).toBe("no-referrer");
+    expect((await app.inject("/portal/not-a-token")).body).toContain('<a href="/privacy">Privacy notice</a>');
+  });
+
+  it("only links to the site itself or https, and escapes everything", () => {
+    expect(renderLegal("See [notice](/privacy) and [x](javascript:alert(1)) <b>")).toBe(
+      '<p>See <a href="/privacy">notice</a> and [x](javascript:alert(1)) &lt;b&gt;</p>',
+    );
   });
 });
 

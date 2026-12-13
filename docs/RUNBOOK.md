@@ -144,7 +144,7 @@ pnpm qa:check <folder> --context brief-context.json --browser --screenshots shot
 
 | What | Where to get it | Variables | Service |
 |---|---|---|---|
-| Your terms | Fill every `[CONFIRM: …]` in `docs/legal/terms-of-business.md`, have a solicitor review it, then change its `version`. Customers can't accept online until then. | — | — |
+| Your terms and privacy notice | Done on 13 Dec 2026: `docs/legal/terms-of-business.md` and `docs/legal/privacy-notice.md` (served at `/privacy`), both version 2026-12-13, trading as Vincent Reineke (sole trader, so no "Ltd"). Still recommended: a solicitor's review. After any edit, change the file's `version`: each acceptance records the version the customer agreed to. A `[CONFIRM: …]` marker blocks online acceptance again. | — | — |
 | Public addresses | Generate a domain for the api service in Railway (Settings → Networking) | `PUBLIC_URL` on api, and the same value as `PUBLIC_PORTAL_URL` on the worker | api, worker |
 | Stripe | dashboard.stripe.com → Developers → API keys. Start with the test key (`sk_test_…`). Then Developers → Webhooks → add endpoint `https://<api domain>/webhooks/stripe` with events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `charge.refunded` and `charge.dispute.created`, and copy its signing secret | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | api |
 | Photo storage | Cloudflare dashboard → R2 → create a private bucket, then *Manage R2 API tokens* → create a token with Object Read & Write on that bucket | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | api |
@@ -173,4 +173,6 @@ pnpm exec tsx --env-file=.env scripts/demo-customer.ts
 - Customers can now upload photos (checked by their contents and stored privately in R2), but the Builder can't read them yet. Until it can, a photo-led brief is escalated to you before any build money is spent, and type-led briefs build normally.
 - Replies from customers arrive in your Gmail inbox as normal. The system doesn't read them yet: that comes with the CRM agent, which needs revenue to run under the funding rule.
 - The balance payment (before go-live) uses the same Checkout and webhook code, but nothing requests it yet. That arrives with launch in M5.
+- The privacy notice promises retention periods (unaccepted quotes 2 years, records 6 years, uploads 12 months after launch). Nothing deletes data automatically yet, so until an automatic clean-up is built, deleting on time is a manual job.
+- When Livearte becomes a limited company, update section 1 of the terms and "Who we are" in the privacy notice, the portal footer in `apps/api/src/html.ts`, and both versions.
 - The Railway build now installs Chromium (`playwright install --with-deps chromium`). This is unverified on Railway until the first deploy.

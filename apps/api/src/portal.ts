@@ -14,28 +14,53 @@ export interface PortalDeps extends DetailsDeps {
   /** Public address of this service, e.g. https://portal.livearte.example */
   publicUrl: string;
   terms: () => Terms;
+  privacy: () => Terms;
   verifyStripe: (raw: Buffer, signature: string | undefined) => Stripe.Event;
 }
 
-/** Very small Markdown subset for the terms: headings, paragraphs, lists, bold. Escaped first. */
-function renderTerms(md: string): string {
-  const inline = (s: string) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+/**
+ * Very small Markdown subset for your legal pages: headings, paragraphs, lists, tables, bold and
+ * links (site-relative or https only). Everything is escaped before any markup is added.
+ */
+export function renderLegal(md: string): string {
+  const inline = (s: string) =>
+    esc(s)
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\[([^\]]+)\]\((\/[^)\s]*|https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+  const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim());
   const out: string[] = [];
   let list: "ul" | "ol" | null = null;
+  let table: string[][] = [];
   const close = () => {
     if (list) out.push(`</${list}>`);
     list = null;
+    if (table.length) {
+      const [head, ...rows] = table;
+      out.push(
+        `<table><thead><tr>${head!.map((x) => `<th scope="col">${inline(x)}</th>`).join("")}</tr></thead><tbody>${rows
+          .map((r) => `<tr>${r.map((x) => `<td>${inline(x)}</td>`).join("")}</tr>`)
+          .join("")}</tbody></table>`,
+      );
+      table = [];
+    }
   };
   for (const line of md.split("\n")) {
     const h = /^(#{1,3})\s+(.*)$/.exec(line);
     const ol = /^\d+\.\s+(.*)$/.exec(line);
     const ul = /^[-*]\s+(.*)$/.exec(line);
-    if (h) {
+    if (line.trim().startsWith("|")) {
+      if (list) {
+        out.push(`</${list}>`);
+        list = null;
+      }
+      if (!/^\|?\s*:?-{3,}/.test(line.trim())) table.push(cells(line));
+    } else if (h) {
       close();
-      out.push(`<h${h[1]!.length + 1}>${inline(h[2]!)}</h${h[1]!.length + 1}>`);
+      out.push(`<h${h[1]!.length}>${inline(h[2]!)}</h${h[1]!.length}>`);
     } else if (ol || ul) {
       const want = ol ? "ol" : "ul";
-      if (list !== want) {
+      if (list !== want || table.length) {
         close();
         out.push(`<${want}>`);
         list = want;
@@ -49,14 +74,13 @@ function renderTerms(md: string): string {
   close();
   return out.join("\n");
 }
-
 export function registerPortal(app: FastifyInstance, deps: PortalDeps): void {
   const { db } = deps;
   const base = deps.publicUrl.replace(/\/$/, "");
 
   // Portal links carry a secret token: never let it leak to other sites or caches.
   app.addHook("onSend", async (req, reply) => {
-    if (!req.url.startsWith("/portal")) return;
+    if (!req.url.startsWith("/portal") && req.url !== "/privacy") return;
     reply.header("Cache-Control", "no-store");
     reply.header("Referrer-Policy", "no-referrer");
     reply.header("X-Frame-Options", "DENY");
@@ -147,7 +171,7 @@ ${Array.isArray(v.package?.inclusions) && v.package.inclusions.length ? `<ul>${(
       const terms = deps.terms();
       // A draft with gaps is for you and your solicitor, not for customers.
       if (terms.unconfirmed.length) return html(reply, 200, "Terms of business", `<h1>Our terms are being finalised</h1><p>Reply to our email and we'll send them to you.</p>`);
-      return html(reply, 200, "Terms of business", `<p class="note">Version ${esc(terms.version)}</p>${renderTerms(terms.markdown)}`);
+      return html(reply, 200, "Terms of business", `<p class="note">Version ${esc(terms.version)}</p>${renderLegal(terms.markdown)}`);
     });
 
     scope.post<{ Params: { token: string }; Body: { quoteId?: string; signerName?: string; agree?: string } }>("/portal/:token/accept", async (req, reply) => {
@@ -183,6 +207,12 @@ ${Array.isArray(v.package?.inclusions) && v.package.inclusions.length ? `<ul>${(
       // Stripe's webhook, not this page, is what records the payment.
       return html(reply, 200, "Thank you", `<h1>Thank you</h1><p>Your payment is being confirmed. We'll email you as soon as it clears, with the next step.</p><p><a href="/portal/${esc(req.params.token)}">Back to your quote</a></p>`);
     });
+  });
+
+  // Public: linked from the terms, every portal page and the quote email.
+  app.get("/privacy", async (_req, reply) => {
+    const notice = deps.privacy();
+    return html(reply, 200, "Privacy notice", `<p class="note">Version ${esc(notice.version)}</p>${renderLegal(notice.markdown)}`);
   });
 
   registerDetails(app, deps);
