@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "updated": "2026-12-13",
   "description": "Livearte website QA rubric. Blocker rules stop launch on any failure. A page passes when it has zero blocker failures and fewer than 6 standard failures (rule D3).",
   "passCriteria": {
@@ -1854,6 +1854,51 @@
         {
           "name": "Wikipedia",
           "url": "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"
+        }
+      ]
+    },
+    {
+      "id": "X1",
+      "category": "technical",
+      "severity": "blocker",
+      "method": "browser",
+      "rule": "No console errors or uncaught script errors",
+      "test": "Zero console errors and page errors while loading each page at every viewport",
+      "evidence": "A script error usually means something on the page is broken for some visitors.",
+      "sources": [
+        {
+          "name": "Livearte M3 acceptance criteria (owner-approved 13 Dec 2026)",
+          "url": "docs/ARCHITECTURE.md"
+        }
+      ]
+    },
+    {
+      "id": "X2",
+      "category": "technical",
+      "severity": "blocker",
+      "method": "browser",
+      "rule": "No broken internal links, anchors or missing files",
+      "test": "Every same-site link returns 2xx/3xx, every #anchor exists, and no page request fails with 4xx/5xx",
+      "evidence": "Broken links and missing images are the most visible sign of an unfinished site.",
+      "sources": [
+        {
+          "name": "Livearte M3 acceptance criteria (owner-approved 13 Dec 2026)",
+          "url": "docs/ARCHITECTURE.md"
+        }
+      ]
+    },
+    {
+      "id": "X3",
+      "category": "technical",
+      "severity": "standard",
+      "method": "browser",
+      "rule": "No serious or critical automated accessibility violations not covered by another rule",
+      "test": "axe-core WCAG 2.2 AA run: zero serious or critical violations (colour contrast is reported under K9/K12)",
+      "evidence": "axe-core catches common WCAG failures such as missing names, invalid ARIA and duplicate IDs.",
+      "sources": [
+        {
+          "name": "axe-core rule descriptions",
+          "url": "https://dequeuniversity.com/rules/axe/"
         }
       ]
     }

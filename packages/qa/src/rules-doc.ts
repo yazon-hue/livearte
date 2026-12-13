@@ -23,6 +23,7 @@ const TITLES: Record<string, string> = {
   conversion: "Conversion and forms",
   trust: "Trust, legal and local SEO",
   process: "Process and brand system",
+  technical: "Technical",
 };
 
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");

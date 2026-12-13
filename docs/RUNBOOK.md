@@ -98,7 +98,39 @@ You need these accounts. Each step says exactly what to copy where.
 - **Updating blocklists** (rule D7, at each new model generation): edit `blocklists.json`, then run `pnpm qa:calibrate`. All AI fixtures must still fail and all professional fixtures still pass.
 - **A false positive on a real client site:** don't weaken the rule. Add a small fixture or mutation test showing the case, fix the check, and confirm calibration still holds.
 
-## 9. Known limits at this stage
+## 9. Build pipeline (M3)
+
+**What it does:** complete requirements → the Strategist writes the brief → the Builder builds the site in a Managed Agents sandbox → the site is deployed to a Cloudflare Pages preview → QA checks it (static rules, Chromium at 375/768/1280px, then the QA agent's review of copy, provenance and screenshots). A fail sends the findings back to the Builder. The fifth fail, a build the grader never accepts, or a brief rejected three times escalates to you.
+
+**To switch it on (one time):**
+1. Anthropic: create an API key in the Console (billing on) and set `ANTHROPIC_API_KEY` on the worker in Railway.
+2. Run the following on this PC with the key in `.env`, and copy the two IDs it prints into Railway:
+
+   ```powershell
+   pnpm agents:provision
+   ```
+
+   The two IDs are `BUILDER_AGENT_ID` and `BUILDER_ENVIRONMENT_ID`.
+3. Cloudflare: create an API token with *Cloudflare Pages: Edit*, then set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` on the worker.
+
+Until each one is set, the matching tasks raise one "missing credential" escalation and retry with backoff. They never pretend to succeed.
+
+**Spending limits:**
+- Each Builder session has a hard spending cap, enforced by Anthropic: the Builder's remaining daily cap, at most $30 per session.
+- Every model call and session is priced into `agent_runs`.
+
+**Checking a built site yourself:**
+
+```powershell
+pnpm qa:check <folder> --context brief-context.json --browser --screenshots shots
+```
+
+**Changing the Builder's instructions:** edit `BUILDER_SYSTEM` in `packages/agents/src/builder.ts`, then run `pnpm agents:provision` again and update the two IDs.
+
+## 10. Known limits at this stage
 
 - Until M7, the dashboard uses a single password (HTTP Basic over HTTPS). M7 replaces it with passkey sign-in.
-- The QA runner service arrives with M3. Until then, only the 57 static rules are automated. The browser rules (contrast, target sizes, Core Web Vitals) and the agent's review rules are written down but not yet run.
+- QA runs inside the worker. A separate QA runner service is only worth adding if builds queue behind QA.
+- Page speed (P5) is measured in the lab on a throttled phone. Responsiveness to taps (INP) needs real visitors, so it's measured after launch.
+- Customer photos can't reach the Builder until asset upload and storage (Cloudflare R2) arrive with the customer portal in M4. Until then, a photo-led brief is escalated to you before any build money is spent, and type-led briefs build normally.
+- The Railway build now installs Chromium (`playwright install --with-deps chromium`). This is unverified on Railway until the first deploy.

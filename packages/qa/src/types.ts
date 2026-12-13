@@ -51,6 +51,8 @@ export interface Finding {
   message: string;
   evidence?: string[];
   page?: string;
+  /** Browser checks only: the viewport the problem was seen at (mobile, tablet, desktop). */
+  viewport?: string;
 }
 
 export interface ParsedPage {

@@ -5,3 +5,8 @@ export { loadSiteFromDir, loadPageFromUrl, kindFromPath } from "./load";
 export { BLOCKLISTS } from "./blocklists";
 export { fleschKincaidGrade } from "./checks/copy";
 export { oklchOf } from "./checks/visual";
+export { withBrowserFindings } from "./run";
+export { runBrowserChecks, BROWSER_IMPLEMENTED, VIEWPORTS, type BrowserResult, type BrowserOptions } from "./browser/runner";
+export { serveDir } from "./browser/serve";
+export { qaSite } from "./full";
+export { parsePage } from "./parse";

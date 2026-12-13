@@ -48,6 +48,13 @@ async function sumCost(db: Executor, period: "day" | "month", now: Date, agent?:
   return Number(rows[0]?.total ?? 0);
 }
 
+/** How much of an agent's daily cap is left, in pence (never negative). */
+export async function agentHeadroomPence(db: Executor, agent: AgentName, now = new Date()): Promise<number> {
+  const [cfg] = await db.select().from(schema.agentConfig).where(eq(schema.agentConfig.agent, agent));
+  if (!cfg) return 0;
+  return Math.max(0, cfg.dailyCapPence - (await sumCost(db, "day", now, agent)) / 1000);
+}
+
 /**
  * Call before every agent run. Throws if the agent is paused or a spend cap is hit;
  * hitting a cap pauses the agent and tells the owner.

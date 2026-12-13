@@ -237,6 +237,112 @@ export const projects = pgTable(
   (t) => [uniqueIndex("projects_engagement_uq").on(t.engagementId)],
 );
 
+/* ───────────────────────────── Delivery (M3) ───────────────────────────── */
+
+/** What the customer supplied. Versioned: each save is a new row; the latest is current. */
+export const requirements = pgTable(
+  "requirements",
+  {
+    id: id(),
+    projectId: uuid("project_id").notNull().references(() => projects.id),
+    version: integer("version").notNull(),
+    data: jsonb("data").notNull(),
+    complete: boolean("complete").notNull(),
+    missing: jsonb("missing").notNull().default([]),
+    createdBy: text("created_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("requirements_project_version_uq").on(t.projectId, t.version)],
+);
+
+/** Client files (photos, logos, documents). Bytes live in object storage; this is the record. */
+export const assets = pgTable(
+  "assets",
+  {
+    id: id(),
+    projectId: uuid("project_id").notNull().references(() => projects.id),
+    kind: text("kind").notNull(),
+    storageKey: text("storage_key").notNull(),
+    filename: text("filename").notNull(),
+    mime: text("mime").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    source: text("source").notNull(),
+    description: text("description"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("assets_project_idx").on(t.projectId)],
+);
+
+/** The Strategist's design brief, validated against the requirements it was built from. */
+export const briefs = pgTable(
+  "briefs",
+  {
+    id: id(),
+    projectId: uuid("project_id").notNull().references(() => projects.id),
+    requirementsId: uuid("requirements_id").notNull().references(() => requirements.id),
+    version: integer("version").notNull(),
+    data: jsonb("data").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("briefs_project_version_uq").on(t.projectId, t.version)],
+);
+
+/** One build attempt: a Builder session that produced (or failed to produce) a preview. */
+export const builds = pgTable(
+  "builds",
+  {
+    id: id(),
+    projectId: uuid("project_id").notNull().references(() => projects.id),
+    briefId: uuid("brief_id").notNull().references(() => briefs.id),
+    attempt: integer("attempt").notNull(),
+    status: text("status").notNull().default("running"),
+    sessionId: text("session_id"),
+    repo: text("repo"),
+    commitSha: text("commit_sha"),
+    previewUrl: text("preview_url"),
+    error: text("error"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("builds_project_attempt_uq").on(t.projectId, t.attempt)],
+);
+
+export const qaRuns = pgTable(
+  "qa_runs",
+  {
+    id: id(),
+    buildId: uuid("build_id").notNull().references(() => builds.id),
+    verdict: text("verdict").notNull(),
+    blockers: integer("blockers").notNull(),
+    standardFailures: integer("standard_failures").notNull(),
+    rubricVersion: text("rubric_version").notNull(),
+    report: jsonb("report").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("qa_runs_build_idx").on(t.buildId)],
+);
+
+export const qaFindings = pgTable(
+  "qa_findings",
+  {
+    id: id(),
+    qaRunId: uuid("qa_run_id").notNull().references(() => qaRuns.id),
+    ruleId: text("rule_id").notNull(),
+    severity: text("severity").notNull(),
+    level: text("level").notNull(),
+    source: text("source").notNull(),
+    page: text("page"),
+    viewport: text("viewport"),
+    message: text("message").notNull(),
+    evidence: text("evidence"),
+    selector: text("selector"),
+    screenshotKey: text("screenshot_key"),
+  },
+  (t) => [index("qa_findings_run_idx").on(t.qaRunId)],
+);
+
 /* ───────────────────────────── Operations ───────────────────────────── */
 
 /** Durable work items. Workers claim with SKIP LOCKED and hold a lease while running. */

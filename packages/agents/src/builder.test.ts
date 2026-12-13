@@ -1,0 +1,90 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { describe, expect, it } from "vitest";
+import { EXAMPLE_BRIEF } from "@livearte/core";
+import { builderIds, builderOutcomeRubric, driveSession } from "./builder";
+import { MissingCredentialError } from "./model";
+
+/** Test double for the Managed Agents session API: replays scripted event streams. */
+function fakeClient(streams: (unknown[] | Error)[], status: { status: string; outcome_evaluations?: { result: string }[] } = { status: "idle" }) {
+  const sent: unknown[] = [];
+  const sessions = {
+    events: {
+      stream: async () => {
+        const next = streams.shift() ?? [];
+        return {
+          controller: { abort: () => undefined },
+          async *[Symbol.asyncIterator]() {
+            if (next instanceof Error) throw next;
+            for (const e of next) yield e;
+          },
+        };
+      },
+      send: async (_id: string, body: { events: unknown[] }) => {
+        sent.push(...body.events);
+      },
+    },
+    retrieve: async () => status,
+  };
+  const client = { withOptions: () => ({ beta: { sessions } }) } as unknown as Anthropic;
+  return { client, sent };
+}
+
+const kickoff = { type: "user.define_outcome", description: "x", rubric: { type: "text", content: "y" } } as unknown as Anthropic.Beta.Sessions.BetaManagedAgentsEventParams;
+
+describe("Builder session driver", () => {
+  it("returns the grader's verdict when the turn ends", async () => {
+    const { client, sent } = fakeClient([[
+      { type: "span.outcome_evaluation_end", result: "needs_revision" },
+      { type: "span.outcome_evaluation_end", result: "satisfied" },
+      { type: "session.status_idle", stop_reason: { type: "end_turn" } },
+    ]]);
+    expect(await driveSession(client, "sesn_1", kickoff)).toBe("satisfied");
+    expect(sent).toEqual([kickoff]);
+  });
+
+  it("denies every call that waits for approval, since nobody is watching", async () => {
+    const { client, sent } = fakeClient([[
+      { type: "agent.tool_use", id: "t1", evaluated_permission: "ask" },
+      { type: "agent.tool_use", id: "t2", evaluated_permission: "allow" },
+      { type: "session.status_idle", stop_reason: { type: "requires_action" } },
+      { type: "span.outcome_evaluation_end", result: "satisfied" },
+      { type: "session.status_idle", stop_reason: { type: "end_turn" } },
+    ]]);
+    await driveSession(client, "s", kickoff);
+    expect(sent).toContainEqual({ type: "user.tool_confirmation", tool_use_id: "t1", result: "deny" });
+    expect(sent).not.toContainEqual(expect.objectContaining({ tool_use_id: "t2" }));
+  });
+
+  it("stops at the spend cap", async () => {
+    const { client } = fakeClient([[{ type: "session.status_idle", stop_reason: { type: "budget_reached" } }]]);
+    expect(await driveSession(client, "s", kickoff)).toBe("budget_reached");
+  });
+
+  it("reconnects after a dropped stream without re-sending the kickoff", async () => {
+    const { client, sent } = fakeClient(
+      [new Anthropic.APIError(503, undefined, "unavailable", new Headers()), [{ type: "span.outcome_evaluation_end", result: "satisfied" }, { type: "session.status_idle", stop_reason: { type: "end_turn" } }]],
+      { status: "running" },
+    );
+    expect(await driveSession(client, "s", kickoff)).toBe("satisfied");
+    expect(sent.filter((e) => e === kickoff)).toHaveLength(1);
+  }, 10_000);
+});
+
+describe("Builder setup", () => {
+  it("the outcome rubric carries the brief's pages, CTA and the skill's blockers", () => {
+    const r = builderOutcomeRubric(EXAMPLE_BRIEF);
+    expect(r).toContain('"Call 0113 496 0123"');
+    expect(r).toContain("R1:");
+    expect(r).toContain("livearte-qa.mjs dist");
+  });
+
+  it("refuses to start without provisioned IDs", () => {
+    const saved = { a: process.env.BUILDER_AGENT_ID, e: process.env.BUILDER_ENVIRONMENT_ID };
+    delete process.env.BUILDER_AGENT_ID;
+    try {
+      expect(() => builderIds()).toThrow(MissingCredentialError);
+    } finally {
+      if (saved.a !== undefined) process.env.BUILDER_AGENT_ID = saved.a;
+    }
+  });
+});

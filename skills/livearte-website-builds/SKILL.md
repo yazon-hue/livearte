@@ -13,7 +13,7 @@ A Livearte site has to pass one test: someone who knows the business would recog
 
 | File | What it is | When to read it |
 |---|---|---|
-| `qa-rubric.json` | All 121 rules, each with its pass/fail test, severity and how it is checked | Before you start; QA marks you against it |
+| `qa-rubric.json` | All 124 rules, each with its pass/fail test, severity and how it is checked | Before you start; QA marks you against it |
 | `references/rules.md` | The same rules as a readable table (generated from the rubric) | When you need a threshold |
 | `references/copywriting.md` | How to write the copy, with before/after examples | Before writing any words |
 | `references/visual-system.md` | Type, colour, layout, imagery and motion | Before the design contract |
@@ -89,7 +89,7 @@ A page passes QA with **zero blocker failures and at most 5 standard failures** 
 Each rule in `qa-rubric.json` has a `method`:
 
 - **static** (57 rules): `@livearte/qa` reads the built HTML and CSS, and runs on every build.
-- **browser** (22): contrast, target sizes, Core Web Vitals, focus order and above-the-fold content, measured in a real browser by the QA runner.
+- **browser** (25): contrast, target sizes, Core Web Vitals, focus and hover states, above-the-fold content, console errors and broken links, measured in Chromium at three screen sizes.
 - **brief** (7): provenance checks against the brief.
 - **review** (24): the QA agent's judgement. Every verdict must quote the evidence.
 - **agency** (3): uniqueness across Livearte's clients.

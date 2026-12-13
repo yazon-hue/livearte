@@ -1,8 +1,8 @@
 # Rules
 
-<!-- Generated from qa-rubric.json v1.0.0 by `pnpm skill:rules`. Edit the rubric, not this file. -->
+<!-- Generated from qa-rubric.json v1.1.0 by `pnpm skill:rules`. Edit the rubric, not this file. -->
 
-121 rules. **Blocker** rules stop launch on any failure. A page passes with zero blocker failures and at most 5 standard failures.
+124 rules. **Blocker** rules stop launch on any failure. A page passes with zero blocker failures and at most 5 standard failures.
 
 How each rule is checked:
 
@@ -193,5 +193,13 @@ How each rule is checked:
 | D5 | Structural spec before generation | Section list, data density, asymmetry and responsive rules written before the agent generates layout | process | standard |
 | D6 | Brief completeness gate | Owner voice samples, 5+ real reviews, services and price ranges, areas served, accreditation numbers, years trading, team names, hours source and ≥3 real photos (or the I5 fallback) present before build | process | standard |
 | D7 | Living blocklists | Lexicon, font and palette blocklists versioned and reviewed each model generation | process | standard |
+
+## Technical
+
+| ID | Rule | Pass/fail test | Checked by | Severity |
+|---|---|---|---|---|
+| X1 | No console errors or uncaught script errors | Zero console errors and page errors while loading each page at every viewport | browser | **blocker** |
+| X2 | No broken internal links, anchors or missing files | Every same-site link returns 2xx/3xx, every #anchor exists, and no page request fails with 4xx/5xx | browser | **blocker** |
+| X3 | No serious or critical automated accessibility violations not covered by another rule | axe-core WCAG 2.2 AA run: zero serious or critical violations (colour contrast is reported under K9/K12) | browser | standard |
 
 Sources for every rule are in `qa-rubric.json` and the research report `reports/Professional vs AI website design.md`.

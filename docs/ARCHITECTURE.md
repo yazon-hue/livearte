@@ -11,6 +11,28 @@ Status: **approved 13 Dec 2026** · Living document: update it with every milest
 | Research for M2 | Done | `reports/Professional vs AI website design.md`: about 107 testable rules, each marked sourced or inferred |
 | M2 Design standards + skill | **Approved by the owner 13 Dec 2026, all eight judgement calls as proposed** | See "M2 as built" below and `docs/M2-SIGNOFF.md`. 82 QA tests pass. The rubric fails all 5 AI-default reference pages and passes all 5 professional ones. |
 
+| M3 Build pipeline | **Code complete and tested locally; not yet run against Claude or Cloudflare** | See "M3 as built" below. Its exit test (3 real sites, your "agency quality" rating, first real token costs) needs an Anthropic API key and a Cloudflare account (RUNBOOK §9). |
+
+### M3 as built
+
+| Piece | Where | Notes |
+|---|---|---|
+| Delivery records | migration `0003_delivery`, `packages/core/src/commands/delivery.ts` | Requirements (versioned), assets, briefs, builds, QA runs and findings. Each command validates its input and queues the next agent's task. The QA verdict is recalculated from the findings, never taken from an agent. |
+| Requirements and brief checks | `packages/core/src/delivery/` | The requirements check (D6) blocks design until the brief inputs are complete. A brief is rejected if a claim doesn't trace to the requirements (C11), it uses a default font or vague CTA, its primary colour has no brand source, or an H1 names no area. |
+| Browser QA | `packages/qa/src/browser/` | Chromium via Playwright and axe-core at 375, 768 and 1280px. Covers 24 rules: contrast, non-text contrast, touch targets, typography, hierarchy, navigation, sticky header and bar, first-screen content, hidden-until-animated content, form errors, focus and hover states, colour proportion, lab LCP/CLS, console errors, broken links and serious axe violations. 24 seeded defects are each caught by the right rule; clean pages pass. |
+| Rubric 1.1.0 | `qa-rubric.json` | You approved three new browser rules on 13 Dec 2026: X1 console errors (blocker), X2 broken links or missing files (blocker), X3 serious axe violations (standard). 124 rules; 81 now checked automatically. |
+| Claude client | `packages/agents/src/model.ts` | Streams, caches the skill prompt and uses structured output. Server-side refusal fallback is on. Every call is priced into `agent_runs` and stopped by the agent's caps. With no API key it raises a "missing credential" escalation and never fakes a reply. |
+| Strategist | `packages/agents/src/strategist.ts` | Opus 5.5 at high effort, with the skill as its system prompt. Rejected briefs go back with the exact issues; after 3 rejections it escalates. |
+| Builder | `packages/agents/src/builder.ts` | A Managed Agents session (sandbox with npm). It gets the brief, requirements, skill and a bundled static checker. The outcome rubric is graded by Anthropic's grader for up to 5 iterations. A hard per-session spending cap comes from the Builder's daily cap. Approval prompts are denied, since nobody is watching. It outputs `site.tar.gz`, the source and a hand-off with a provenance table. |
+| QA agent | `packages/agents/src/qa-review.ts` | Reviews the screenshots and page text against the 32 review, brief and L10 rules. A fail without evidence or for an unknown rule is discarded. A rule it doesn't judge counts as a fail. |
+| Preview hosting | `packages/integrations/src/cloudflare.ts` | `wrangler pages deploy`, one Pages project per client and one preview branch per build attempt. |
+| Worker wiring | `apps/worker/src/pipeline.ts` | Brief, build and QA task handlers. An end-to-end test runs the whole loop on a real database with real QA. Only the model, the sandbox and Cloudflare are stood in, and those stand-ins exist only in tests. |
+
+**Departures from the original design:**
+- QA runs against the preview URL inside the worker; there is no separate QA runner service yet.
+- Source code isn't pushed to GitHub yet; the Builder's `source.tar.gz` is kept in the session's files.
+- The Builder can't use customer photos until asset storage arrives in M4. Photo-led briefs escalate before building.
+
 ### M2 as built
 
 | Piece | Where | Notes |

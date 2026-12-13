@@ -1,0 +1,304 @@
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { execFileSync } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+import Anthropic from "@anthropic-ai/sdk";
+import type { Db } from "@livearte/db";
+import {
+  agentHeadroomPence,
+  assertAgentMayRun,
+  latestBrief,
+  latestRequirements,
+  loadSettings,
+  qaContextFrom,
+  qaFindingsFor,
+  recordAgentRun,
+  type Brief,
+} from "@livearte/core";
+import { RUBRIC } from "@livearte/qa";
+import { anthropic, MissingCredentialError } from "./model";
+import { SKILL_DIR } from "./skill";
+
+export const BUILDER_MODEL = "claude-opus-5-5";
+/** Upper bound on one build session, in USD at list price; the agent's remaining daily cap can lower it. */
+export const MAX_SESSION_USD = 30;
+const SESSION_TIMEOUT_MS = 3 * 60 * 60 * 1000;
+const QA_BUNDLE = join(SKILL_DIR, "..", "..", "packages", "qa", "dist", "livearte-qa.mjs");
+
+export const BUILDER_SYSTEM = `You are the Website Builder at Livearte, a UK web agency for small businesses.
+You build one client website per session, from the approved brief, in the sandbox.
+
+Your inputs are mounted read-only under /workspace/livearte/:
+- brief.json: the approved brief. Build exactly what it specifies: pages, sections, palette, fonts, CTA wording.
+- requirements.json: what the customer supplied. It is the only source of facts. Never invent reviews, names, numbers, prices, years, accreditations or awards. Where something you need is missing, write [CLIENT TO SUPPLY] and list it in your hand-off.
+- brief-context.json: the checker's context.
+- skill/: the Livearte website builds skill. SKILL.md is your authority; read it and its references before you start.
+- qa-findings.json (only on a fix pass): the problems QA found last time. Fix every one.
+- livearte-qa.mjs: the static checker.
+
+How to build:
+1. Read the skill, the brief and the requirements.
+2. Create an Astro project (static output) in /workspace/site with plain CSS. Generate tokens.css from the brief's palette and type, and use only tokens for colour and spacing.
+3. Self-host the fonts (WOFF2, at most 4 weights) via @fontsource packages, copied into the build.
+4. Mark the primary CTA with data-cta="primary". Write every word in the owner's voice from the brief.
+5. Build, then run: node /workspace/livearte/livearte-qa.mjs dist --context /workspace/livearte/brief-context.json
+   Fix every failure and run it again until it passes.
+6. When it passes, write these to /mnt/session/outputs/:
+   - site.tar.gz: the contents of dist/ (tar -czf /mnt/session/outputs/site.tar.gz -C dist .)
+   - source.tar.gz: the project without node_modules or dist
+   - handoff.md: what you built, every [CLIENT TO SUPPLY] marker, and a table mapping each factual claim on the site to its requirements field.
+
+Never try to reach any service other than the npm registry. Never put secrets in files.`;
+
+/** The outcome the session's grader checks each iteration against: the skill's hard gates. */
+export function builderOutcomeRubric(brief: Brief): string {
+  const blockers = RUBRIC.rules.filter((r) => r.severity === "blocker" && (r.method === "static" || r.method === "review" || r.method === "brief"));
+  return [
+    "# Livearte site build: done when all of these hold",
+    "- /mnt/session/outputs/site.tar.gz exists and contains index.html at its root, plus source.tar.gz and handoff.md",
+    `- The site has exactly these pages: ${brief.pages.map((p) => p.path).join(", ")}`,
+    "- `node /workspace/livearte/livearte-qa.mjs dist --context /workspace/livearte/brief-context.json` exits 0",
+    `- The primary CTA reads "${brief.ctaLabel}" on every page and is marked data-cta="primary"`,
+    "- Every factual claim on the site appears in requirements.json; handoff.md maps each to its field",
+    "- No invented reviews, ratings, names, numbers, awards or qualifications",
+    ...blockers.map((r) => `- ${r.id}: ${r.rule}`),
+  ].join("\n");
+}
+
+export interface BuilderIds {
+  agentId: string;
+  environmentId: string;
+}
+
+/** Builder agent and environment IDs, created once by `pnpm agents:provision` and stored as Railway variables. */
+export function builderIds(): BuilderIds {
+  const agentId = process.env.BUILDER_AGENT_ID;
+  const environmentId = process.env.BUILDER_ENVIRONMENT_ID;
+  if (!agentId) throw new MissingCredentialError("BUILDER_AGENT_ID", "Builder sessions (run pnpm agents:provision once)");
+  if (!environmentId) throw new MissingCredentialError("BUILDER_ENVIRONMENT_ID", "Builder sessions (run pnpm agents:provision once)");
+  return { agentId, environmentId };
+}
+
+/** One-off setup: create the Builder's sandbox environment and agent. Not called per build. */
+export async function provisionBuilder(client: Anthropic = anthropic()): Promise<BuilderIds & { agentVersion: number }> {
+  const environment = await client.beta.environments.create({
+    name: "livearte-builder",
+    config: { type: "cloud", networking: { type: "limited", allow_package_managers: true, allow_mcp_servers: false } },
+  });
+  const agent = await client.beta.agents.create({
+    name: "Livearte Website Builder",
+    model: BUILDER_MODEL,
+    system: BUILDER_SYSTEM,
+    tools: [
+      {
+        type: "agent_toolset_20260401",
+        default_config: { enabled: true, permission_policy: { type: "auto" } },
+        configs: [
+          { name: "web_fetch", enabled: false },
+          { name: "web_search", enabled: false },
+        ],
+      },
+    ],
+  });
+  return { agentId: agent.id, environmentId: environment.id, agentVersion: agent.version };
+}
+
+export interface BuildRun {
+  sessionId: string;
+  siteDir: string;
+  outcome: string;
+  usd: number;
+  handoff?: string;
+}
+
+/**
+ * Run one Builder session for a project and return the built site, extracted locally.
+ * The session has a hard spend cap; unattended permission prompts are denied; every
+ * session is priced and recorded, including failed ones.
+ */
+export async function runBuild(
+  db: Db,
+  args: { projectId: string; buildId: string; fixQaRunId?: string; taskId?: string; onSession?: (id: string) => Promise<void> },
+  ids: BuilderIds = builderIds(),
+  client: Anthropic = anthropic(),
+): Promise<BuildRun> {
+  if (!existsSync(QA_BUNDLE)) throw new Error(`Static checker bundle missing at ${QA_BUNDLE}: run pnpm --filter @livearte/qa bundle`);
+  await assertAgentMayRun(db, "builder");
+  const brief = await latestBrief(db, args.projectId);
+  const req = await latestRequirements(db, args.projectId);
+  if (!brief || !req) throw new Error(`Project ${args.projectId} has no approved brief`);
+  // Asset storage arrives in M4. Until then a photo-led design can't get its photos into the
+  // sandbox, so stop before spending anything rather than ship placeholders.
+  if (brief.data.imagery.mode === "photo")
+    throw new BuildFailedError("This brief is photo-led, but customer photos can't reach the Builder until asset storage (M4) is built", "none");
+
+  // Inputs, uploaded through the Files API and mounted into the sandbox.
+  const staging = mkdtempSync(join(tmpdir(), "la-build-"));
+  writeFileSync(join(staging, "brief.json"), JSON.stringify(brief.data, null, 2));
+  writeFileSync(join(staging, "requirements.json"), JSON.stringify(req.data, null, 2));
+  writeFileSync(join(staging, "brief-context.json"), JSON.stringify(qaContextFrom(req.data, brief.data), null, 2));
+  const mounts: { path: string; file: string }[] = [
+    { path: "brief.json", file: join(staging, "brief.json") },
+    { path: "requirements.json", file: join(staging, "requirements.json") },
+    { path: "brief-context.json", file: join(staging, "brief-context.json") },
+    { path: "livearte-qa.mjs", file: QA_BUNDLE },
+  ];
+  if (args.fixQaRunId) {
+    const findings = await qaFindingsFor(db, args.fixQaRunId);
+    writeFileSync(join(staging, "qa-findings.json"), JSON.stringify(findings, null, 2));
+    mounts.push({ path: "qa-findings.json", file: join(staging, "qa-findings.json") });
+  }
+  for (const f of walk(SKILL_DIR)) mounts.push({ path: `skill/${relative(SKILL_DIR, f).replace(/\\/g, "/")}`, file: f });
+
+  const resources: Anthropic.Beta.Sessions.SessionCreateParams["resources"] = [];
+  for (const m of mounts) {
+    const uploaded = await client.beta.files.upload({ file: createReadStream(m.file) });
+    resources!.push({ type: "file", file_id: uploaded.id, mount_path: `/workspace/livearte/${m.path}` });
+  }
+
+  const budgetUsd = await remainingBuilderUsd(db);
+  const session = await client.beta.sessions.create({
+    agent: ids.agentId,
+    environment_id: ids.environmentId,
+    title: `Build ${args.projectId} (${args.fixQaRunId ? "fix pass" : "first build"})`,
+    resources,
+    budget: { type: "limit", max_list_cost: { amount: String(Math.floor(budgetUsd * 100)), currency: "USD" } },
+    metadata: { project: args.projectId, build: args.buildId },
+  });
+  await args.onSession?.(session.id);
+
+  let outcome = "unknown";
+  try {
+    outcome = await driveSession(client, session.id, {
+      type: "user.define_outcome",
+      description: args.fixQaRunId
+        ? "Fix every problem in /workspace/livearte/qa-findings.json, rebuild, re-check, and write the outputs again."
+        : "Build the client's website from /workspace/livearte/brief.json and write the outputs.",
+      rubric: { type: "text", content: builderOutcomeRubric(brief.data) },
+      max_iterations: 5,
+    });
+  } finally {
+    const s = await client.beta.sessions.retrieve(session.id);
+    const u = s.usage ?? {};
+    await recordAgentRun(db, {
+      agent: "builder",
+      model: BUILDER_MODEL,
+      taskId: args.taskId,
+      outcome: `session:${outcome}`,
+      usage: {
+        inputTokens: u.input_tokens ?? 0,
+        outputTokens: u.output_tokens ?? 0,
+        cacheReadTokens: u.cache_read_input_tokens ?? 0,
+        cacheWriteTokens: (u.cache_creation?.ephemeral_5m_input_tokens ?? 0) + (u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
+        runtimeSeconds: u.active_seconds ?? 0,
+      },
+    });
+  }
+
+  if (outcome !== "satisfied") throw new BuildFailedError(`Builder session ended with outcome "${outcome}"`, session.id);
+
+  const out = mkdtempSync(join(tmpdir(), "la-site-"));
+  const files = await listOutputs(client, session.id);
+  const site = files.find((f) => f.filename === "site.tar.gz");
+  if (!site) throw new BuildFailedError("The Builder didn't write site.tar.gz", session.id);
+  const archive = join(out, "site.tar.gz");
+  writeFileSync(archive, Buffer.from(await (await client.beta.files.download(site.id)).arrayBuffer()));
+  const siteDir = join(out, "site");
+  mkdirSync(siteDir);
+  execFileSync("tar", ["-xzf", archive, "-C", siteDir]);
+  if (!existsSync(join(siteDir, "index.html"))) throw new BuildFailedError("site.tar.gz has no index.html at its root", session.id);
+  const handoffFile = files.find((f) => f.filename === "handoff.md");
+  const handoff = handoffFile ? await (await client.beta.files.download(handoffFile.id)).text() : undefined;
+  return { sessionId: session.id, siteDir, outcome, usd: budgetUsd, handoff };
+}
+
+export class BuildFailedError extends Error {
+  constructor(message: string, readonly sessionId: string) {
+    super(message);
+    this.name = "BuildFailedError";
+  }
+}
+
+/** USD the Builder may still spend today, capped per session. */
+async function remainingBuilderUsd(db: Db): Promise<number> {
+  const settings = await loadSettings(db);
+  const usd = (await agentHeadroomPence(db, "builder")) / 100 / settings.gbpPerUsd;
+  return Math.min(MAX_SESSION_USD, usd);
+}
+
+/**
+ * Send the kickoff, then follow the session until its turn ends. Reconnects dropped streams,
+ * denies any call that needs approval (nobody is watching), and stops at the wall-clock limit.
+ * Returns the last outcome result ("satisfied", "max_iterations_reached", "failed", …).
+ */
+export async function driveSession(client: Anthropic, sessionId: string, kickoff: Anthropic.Beta.Sessions.BetaManagedAgentsEventParams): Promise<string> {
+  const sessions = client.withOptions({ maxRetries: 10 }).beta.sessions;
+  const deadline = Date.now() + SESSION_TIMEOUT_MS;
+  let outcome = "none";
+  let sent = false;
+  const answered = new Set<string>();
+
+  while (Date.now() < deadline) {
+    let stream;
+    try {
+      stream = await sessions.events.stream(sessionId);
+      if (!sent) {
+        await sessions.events.send(sessionId, { events: [kickoff] });
+        sent = true;
+      }
+      for await (const event of stream) {
+        if (Date.now() > deadline) break;
+        switch (event.type) {
+          case "agent.tool_use":
+          case "agent.mcp_tool_use":
+          case "agent.custom_tool_use":
+            if (event.evaluated_permission === "ask" && !answered.has(event.id)) {
+              answered.add(event.id);
+              await sessions.events.send(sessionId, { events: [{ type: "user.tool_confirmation", tool_use_id: event.id, result: "deny" }] });
+            }
+            break;
+          case "span.outcome_evaluation_end":
+            outcome = event.result;
+            break;
+          case "session.status_idle":
+            if (event.stop_reason.type === "budget_reached") return "budget_reached";
+            if (event.stop_reason.type !== "requires_action") return outcome;
+            break;
+          case "session.status_terminated":
+            return outcome === "none" ? "terminated" : outcome;
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof Anthropic.APIError)) throw error;
+      const status = error.status ?? 500;
+      if (status < 500 && ![408, 409, 429].includes(status)) throw error;
+    } finally {
+      stream?.controller.abort();
+    }
+    // The stream ended without the turn ending: check the session itself before reconnecting.
+    const s = await sessions.retrieve(sessionId);
+    if (s.status === "terminated") return outcome === "none" ? "terminated" : outcome;
+    if (s.status === "idle" && sent) {
+      const last = s.outcome_evaluations?.at(-1);
+      if (last && last.result !== "needs_revision") return last.result;
+    }
+    await sleep(2000);
+  }
+  await sessions.events.send(sessionId, { events: [{ type: "user.interrupt" }] }).catch(() => undefined);
+  return "timeout";
+}
+
+async function listOutputs(client: Anthropic, sessionId: string) {
+  for (let i = 0; i < 5; i++) {
+    const list = await client.beta.files.list({ scope_id: sessionId, betas: ["managed-agents-2026-04-01"] });
+    const files = list.data.filter((f) => f.downloadable);
+    if (files.length) return files;
+    await sleep(2000);
+  }
+  return [];
+}
+
+function walk(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(join(dir, d.name)) : [join(dir, d.name)]));
+}

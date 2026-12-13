@@ -6,6 +6,7 @@ import { createDb, recordHeartbeat } from "@livearte/db";
 import { flushOutbox, raiseEscalation, runWatchdog, seedAgentConfig, type OutboxHandler } from "@livearte/core";
 import { registerSchedules } from "./jobs";
 import { startDispatcher, type TaskHandler } from "./dispatcher";
+import { pipelineHandlers, productionDeps } from "./pipeline";
 
 const env = loadEnv(
   baseEnvSchema.extend({
@@ -26,8 +27,12 @@ const startedAt = new Date();
  */
 const OUTBOX_HANDLERS: Record<string, OutboxHandler> = {};
 
-/** Agent task handlers by task type. Agents plug in here from M3. */
-const TASK_HANDLERS: Record<string, TaskHandler> = {};
+/**
+ * Agent task handlers by task type. M3: Strategist, Builder (with Cloudflare preview) and QA.
+ * They need ANTHROPIC_API_KEY, BUILDER_AGENT_ID/BUILDER_ENVIRONMENT_ID and the Cloudflare
+ * variables; until those are set, tasks escalate once and retry rather than faking a result.
+ */
+const TASK_HANDLERS: Record<string, TaskHandler> = { ...pipelineHandlers(productionDeps(db)) };
 
 await seedAgentConfig(db);
 

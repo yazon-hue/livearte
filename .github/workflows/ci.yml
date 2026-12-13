@@ -24,6 +24,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Browser QA tests drive a real Chromium.
+      - run: pnpm --filter @livearte/qa exec playwright install --with-deps chromium
       - run: pnpm lint
       - run: pnpm typecheck
       # Integration tests start a real Postgres via embedded-postgres.

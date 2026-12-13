@@ -9,3 +9,5 @@ allowBuilds:
   "@embedded-postgres/linux-x64": true
   sharp: true
   "@sentry/cli": false
+  # wrangler's local runtime; not needed for 'wrangler pages deploy' of a static site.
+  workerd: false

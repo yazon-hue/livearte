@@ -10,14 +10,25 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@livearte/agents": "workspace:*",
     "@livearte/config": "workspace:*",
     "@livearte/core": "workspace:*",
     "@livearte/db": "workspace:*",
+    "@livearte/integrations": "workspace:*",
+    "@livearte/qa": "workspace:*",
     "@sentry/node": "^11.27.0",
+    "axe-core": "^4.14.1",
+    "cheerio": "^1.2.0",
+    "culori": "^4.0.2",
+    "domhandler": "^6.0.1",
     "drizzle-orm": "^0.45.4",
     "pg-boss": "^12.41.0",
     "pino": "^10.4.0",
+    "playwright": "^1.66.0",
+    "postcss": "^8.5.35",
     "postgres": "^4.3.0",
+    "wrangler": "^4.173.1",
     "zod": "^4.6.7"
   }
 }

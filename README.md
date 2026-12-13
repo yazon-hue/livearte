@@ -12,7 +12,9 @@ The operating system for Livearte, an autonomous web agency. Architecture, agent
 | `packages/config` | Environment validation, logging, Sentry, heartbeats |
 | `packages/db` | Database schema, migrations, queries |
 | `packages/core` | Business rules: £1,000 policy engine, state machines, commands, task queue, outbox, watchdog |
-| `packages/qa` | Website QA checker: runs the static rules of the rubric on a built site (`pnpm qa:check <dir>`) |
+| `packages/qa` | Website QA checker: static rules on HTML/CSS, plus browser rules in Chromium at three viewports (`pnpm qa:check <dir> --browser`) |
+| `packages/agents` | Claude agents: Strategist (brief), Builder (Managed Agents session), QA reviewer |
+| `packages/integrations` | External services, one adapter each (Cloudflare Pages previews so far) |
 | `skills/livearte-website-builds` | The design and build standard the website agents follow, with its QA rubric |
 | `tests/` | Integration tests against a real Postgres |
 | `research_notes/`, `reports/` | Design research behind the Livearte website standards |

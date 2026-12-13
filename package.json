@@ -19,12 +19,16 @@
     "dev:dashboard": "pnpm --filter @livearte/dashboard dev",
     "skill:rules": "pnpm --filter @livearte/qa exec tsx src/rules-doc.ts",
     "qa:check": "pnpm --filter @livearte/qa check",
-    "qa:calibrate": "pnpm --filter @livearte/qa calibrate"
+    "qa:calibrate": "pnpm --filter @livearte/qa calibrate",
+    "agents:provision": "pnpm --filter @livearte/agents exec tsx --env-file-if-exists=../../.env src/provision.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@livearte/agents": "workspace:*",
     "@livearte/core": "workspace:*",
     "@livearte/db": "workspace:*",
+    "@livearte/integrations": "workspace:*",
+    "@livearte/qa": "workspace:*",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "drizzle-kit": "^0.31.11",
