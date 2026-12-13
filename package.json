@@ -1,0 +1,35 @@
+{
+  "name": "livearte",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r --filter ./apps/* build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "db:local": "node scripts/local-postgres.mjs",
+    "db:generate": "pnpm --filter @livearte/db generate",
+    "db:migrate": "pnpm --filter @livearte/db migrate",
+    "dev:api": "pnpm --filter @livearte/api dev",
+    "dev:worker": "pnpm --filter @livearte/worker dev",
+    "dev:dashboard": "pnpm --filter @livearte/dashboard dev"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@livearte/db": "workspace:*",
+    "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
+    "embedded-postgres": "19.0.0-beta.20",
+    "eslint": "^10.17.0",
+    "pg-boss": "^12.41.0",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

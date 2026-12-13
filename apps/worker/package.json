@@ -1,0 +1,22 @@
+{
+  "name": "@livearte/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
+    "build": "tsup",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@livearte/config": "workspace:*",
+    "@livearte/db": "workspace:*",
+    "@sentry/node": "^11.27.0",
+    "drizzle-orm": "^0.45.4",
+    "pg-boss": "^12.41.0",
+    "pino": "^10.4.0",
+    "postgres": "^4.3.0",
+    "zod": "^4.6.7"
+  }
+}

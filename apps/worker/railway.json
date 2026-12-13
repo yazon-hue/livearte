@@ -1,0 +1,14 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "buildCommand": "pnpm --filter @livearte/worker build",
+    "watchPatterns": ["apps/worker/**", "packages/**", "pnpm-lock.yaml"]
+  },
+  "deploy": {
+    "preDeployCommand": ["pnpm db:migrate"],
+    "startCommand": "pnpm --filter @livearte/worker start",
+    "restartPolicyType": "ALWAYS",
+    "drainingSeconds": 35
+  }
+}
