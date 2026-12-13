@@ -7,6 +7,14 @@ export interface PolicySettings {
   engagementWindowDays: number;
   monthlyAiCapPence: number;
   gbpPerUsd: number;
+  /** Share of cleared customer money (basis points) that AI may ever spend. */
+  aiRevenueShareBp: number;
+  /** Owner money put in up front for AI. Default 0: agents must sell first. */
+  aiSeedPence: number;
+  /** Share of a project's own cleared payments its delivery agents may spend. */
+  projectAiShareBp: number;
+  /** Hard ceiling on AI spend for one project, whatever it paid. */
+  projectAiCeilingPence: number;
 }
 
 export const DEFAULT_SETTINGS: PolicySettings = {
@@ -16,6 +24,10 @@ export const DEFAULT_SETTINGS: PolicySettings = {
   engagementWindowDays: 365,
   monthlyAiCapPence: 30_000,
   gbpPerUsd: 0.77,
+  aiRevenueShareBp: 1_500,
+  aiSeedPence: 0,
+  projectAiShareBp: 1_000,
+  projectAiCeilingPence: 5_000,
 };
 
 export interface ApprovalRecord {

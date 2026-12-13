@@ -1,16 +1,39 @@
 import { z } from "zod";
 import { baseEnvSchema, captureError, createLogger, initSentry, loadEnv } from "@livearte/config";
 import { createDb, pingDb, recordHeartbeat } from "@livearte/db";
+import { currentTerms } from "@livearte/core";
+import { r2Store, stripeGateway, verifyStripeEvent } from "@livearte/integrations";
 import { buildServer } from "./server";
 
-const env = loadEnv(baseEnvSchema.extend({ PORT: z.coerce.number().int().default(3000) }));
+const env = loadEnv(
+  baseEnvSchema.extend({
+    PORT: z.coerce.number().int().default(3000),
+    /** Public address of this service; portal links in customer emails point here. */
+    PUBLIC_URL: z.string().url().optional(),
+    /** Shown to customers when the portal can't take something (not a secret). */
+    PUBLIC_CONTACT_EMAIL: z.string().email().default("livearte.net@gmail.com"),
+  }),
+);
 const version = process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? "dev";
 const log = createLogger("api", env.LOG_LEVEL);
 initSentry({ dsn: env.SENTRY_DSN, service: "api", environment: env.NODE_ENV });
 
 const { db, close } = createDb(env.DATABASE_URL);
 const startedAt = new Date();
-const app = buildServer({ version, checkDb: () => pingDb(db), logger: { level: env.LOG_LEVEL } });
+const app = buildServer({
+  version,
+  checkDb: () => pingDb(db),
+  logger: { level: env.LOG_LEVEL },
+  portal: {
+    db,
+    payments: stripeGateway,
+    publicUrl: env.PUBLIC_URL ?? `http://localhost:${env.PORT}`,
+    terms: () => currentTerms(),
+    verifyStripe: verifyStripeEvent,
+    store: r2Store(),
+    contactEmail: env.PUBLIC_CONTACT_EMAIL,
+  },
+});
 
 const beat = () => recordHeartbeat(db, "api", version, startedAt).catch((err) => log.warn({ err }, "heartbeat write failed"));
 const timer = setInterval(beat, 60_000);

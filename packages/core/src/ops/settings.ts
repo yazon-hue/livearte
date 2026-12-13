@@ -8,6 +8,10 @@ const KEYS: Record<keyof PolicySettings, string> = {
   engagementWindowDays: "engagement_window_days",
   monthlyAiCapPence: "monthly_ai_cap_pence",
   gbpPerUsd: "gbp_per_usd",
+  aiRevenueShareBp: "ai_revenue_share_bp",
+  aiSeedPence: "ai_seed_pence",
+  projectAiShareBp: "project_ai_share_bp",
+  projectAiCeilingPence: "project_ai_ceiling_pence",
 };
 
 /** Current owner-set rules, falling back to defaults for anything unset. */

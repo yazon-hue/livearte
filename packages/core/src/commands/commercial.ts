@@ -82,13 +82,13 @@ export interface QuoteLineInput {
 
 export async function createQuote(
   db: Executor,
-  input: { engagementId: string; lines: QuoteLineInput[]; supersedesId?: string },
+  input: { engagementId: string; lines: QuoteLineInput[]; supersedesId?: string; packageCode?: string; depositBp?: number },
   actor: string,
 ): Promise<string> {
   if (input.lines.length === 0) throw new Error("A quote needs at least one line");
   const [q] = await db
     .insert(schema.quotes)
-    .values({ engagementId: input.engagementId, createdBy: actor, supersedesId: input.supersedesId ?? null })
+    .values({ engagementId: input.engagementId, createdBy: actor, supersedesId: input.supersedesId ?? null, packageCode: input.packageCode ?? null, depositBp: input.depositBp ?? 5000 })
     .returning({ id: schema.quotes.id });
   await db.insert(schema.quoteLines).values(
     input.lines.map((l) => ({

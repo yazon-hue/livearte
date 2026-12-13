@@ -5,8 +5,6 @@ import { RUBRIC, ruleOf } from "@livearte/qa";
 import type { Content, ModelCaller } from "./model";
 import { skillText } from "./skill";
 
-export const QA_MODEL = "claude-opus-5-5";
-
 /** Rules only judgement can check: the QA agent's share of the rubric. */
 export const REVIEW_RULES = RUBRIC.rules.filter((r) => r.method === "review" || r.method === "brief" || r.id === "L10").map((r) => r.id);
 
@@ -40,6 +38,8 @@ export interface ReviewInput {
   brief: Brief;
   requirements: Requirements;
   pages: { path: string; text: string }[];
+  /** The project being checked: the review's cost counts against its allowance. */
+  projectId?: string;
   /** Screenshots (PNG files), ideally mobile first screen and desktop full page per page. */
   screenshots: { page: string; viewport: string; file: string }[];
 }
@@ -65,8 +65,8 @@ export async function reviewSite(call: ModelCaller, input: ReviewInput, taskId?:
 
   const res = await call({
     agent: "qa",
-    model: QA_MODEL,
     taskId,
+    projectId: input.projectId,
     system: `${SYSTEM}\n\n${skillText(["skill", "copy", "rules"])}`,
     messages: [{ role: "user", content }],
     schema: ReviewSchema,

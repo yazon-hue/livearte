@@ -10,7 +10,7 @@ Status: **approved 13 Dec 2026** · Living document: update it with every milest
 | M1 Core domain + orchestrator | **Code complete, verified locally; not yet deployed** | See "M1 as built" below. 81 tests pass; policy code has 100% branch coverage, and CI enforces it. |
 | Research for M2 | Done | `reports/Professional vs AI website design.md`: about 107 testable rules, each marked sourced or inferred |
 | M2 Design standards + skill | **Approved by the owner 13 Dec 2026, all eight judgement calls as proposed** | See "M2 as built" below and `docs/M2-SIGNOFF.md`. 82 QA tests pass. The rubric fails all 5 AI-default reference pages and passes all 5 professional ones. |
-
+| M4 Customer comms + commerce | **Code complete and tested locally; not yet run against live Stripe, R2, Gmail or Telegram** | Price book (your three packages, 50% deposit) and manual lead → package quote with no AI, through the £1,000 gate. Customer portal on the api service: private hashed links, quote and terms acceptance (blocked while the terms have `[CONFIRM]` gaps), Stripe Checkout deposits, a signature-checked webhook that holds wrong amounts and escalates refunds and disputes, and a requirements form with photo uploads to private R2 (files checked by their contents). Gmail (free) for outbound email, Telegram alerts, and the Approval Centre with alerts on the dashboard. Departure from the plan: Gmail instead of Postmark (Postmark won't send from a Gmail address). Not built yet: reading inbound email and the CRM agent (needs revenue under the funding rule), the balance payment request (M5), and passing photos to the Builder. Setup: RUNBOOK section 10. |
 | M3 Build pipeline | **Code complete and tested locally; not yet run against Claude or Cloudflare** | See "M3 as built" below. Its exit test (3 real sites, your "agency quality" rating, first real token costs) needs an Anthropic API key and a Cloudflare account (RUNBOOK §9). |
 
 ### M3 as built
@@ -22,8 +22,8 @@ Status: **approved 13 Dec 2026** · Living document: update it with every milest
 | Browser QA | `packages/qa/src/browser/` | Chromium via Playwright and axe-core at 375, 768 and 1280px. Covers 24 rules: contrast, non-text contrast, touch targets, typography, hierarchy, navigation, sticky header and bar, first-screen content, hidden-until-animated content, form errors, focus and hover states, colour proportion, lab LCP/CLS, console errors, broken links and serious axe violations. 24 seeded defects are each caught by the right rule; clean pages pass. |
 | Rubric 1.1.0 | `qa-rubric.json` | You approved three new browser rules on 13 Dec 2026: X1 console errors (blocker), X2 broken links or missing files (blocker), X3 serious axe violations (standard). 124 rules; 81 now checked automatically. |
 | Claude client | `packages/agents/src/model.ts` | Streams, caches the skill prompt and uses structured output. Server-side refusal fallback is on. Every call is priced into `agent_runs` and stopped by the agent's caps. With no API key it raises a "missing credential" escalation and never fakes a reply. |
-| Strategist | `packages/agents/src/strategist.ts` | Opus 5.5 at high effort, with the skill as its system prompt. Rejected briefs go back with the exact issues; after 3 rejections it escalates. |
-| Builder | `packages/agents/src/builder.ts` | A Managed Agents session (sandbox with npm). It gets the brief, requirements, skill and a bundled static checker. The outcome rubric is graded by Anthropic's grader for up to 5 iterations. A hard per-session spending cap comes from the Builder's daily cap. Approval prompts are denied, since nobody is watching. It outputs `site.tar.gz`, the source and a hand-off with a provenance table. |
+| Strategist | `packages/agents/src/strategist.ts` | The model set in `agent_config` (Sonnet 5.5 by default, see D1) at high effort, with the skill as its system prompt. Rejected briefs go back with the exact issues; after 3 rejections it escalates. |
+| Builder | `packages/agents/src/builder.ts` | A Managed Agents session (sandbox with npm). It gets the brief, requirements, skill and a bundled static checker. The outcome rubric is graded by Anthropic's grader for up to 5 iterations. A hard per-session spending cap is the tightest of the Builder's daily cap, what customer payments fund and this project's own allowance (see "Funding rule"). Approval prompts are denied, since nobody is watching. It outputs `site.tar.gz`, the source and a hand-off with a provenance table. |
 | QA agent | `packages/agents/src/qa-review.ts` | Reviews the screenshots and page text against the 32 review, brief and L10 rules. A fail without evidence or for an unknown rule is discarded. A rule it doesn't judge counts as a fail. |
 | Preview hosting | `packages/integrations/src/cloudflare.ts` | `wrangler pages deploy`, one Pages project per client and one preview branch per build attempt. |
 | Worker wiring | `apps/worker/src/pipeline.ts` | Brief, build and QA task handlers. An end-to-end test runs the whole loop on a real database with real QA. Only the model, the sandbox and Cloudflare are stood in, and those stand-ins exist only in tests. |
@@ -255,6 +255,43 @@ Enforced in three layers, so a prompt can't get around it:
 
 **Contracts:** agents never sign anything for you. The customer accepts **your** standard terms on the portal before paying the deposit. Each acceptance is recorded with its timestamp, IP address and the terms version.
 
+### Funding rule: customers pay for the AI, not the owner (owner decision, 13 Dec 2026)
+
+Enforced in `core/policy/budget.ts` and `assertAgentMayRun`, which every agent run passes through. These are code rules, not prompts.
+
+| Rule | Default (dashboard setting) |
+|---|---|
+| All AI spend ever ≤ a share of customer payments that have cleared, plus an owner seed | 15% (`ai_revenue_share_bp`), seed £0 (`ai_seed_pence`) |
+| One project's AI spend ≤ a share of what that customer has paid, up to a ceiling | 10% (`project_ai_share_bp`), £50 (`project_ai_ceiling_pence`) |
+| Refunded or disputed payments stop counting | — |
+| Per-agent daily caps and the monthly cap still apply on top | £300/month |
+
+What this means in practice:
+- **Before the first sale, no agent can call Claude.** The first customer must come from a manual lead (a referral, an enquiry, someone you know). You send them a quote and payment link from the dashboard; no AI is involved.
+- **The customer's deposit then funds their own build.** A £475 deposit on a £950 site gives that project £47.50 of AI. The Builder's session cap is set so it can't spend more than the project has left. One customer's money can't be spent on another customer's project.
+- **Each cleared payment also adds 5% to a shared pot** (the gap between 15% overall and 10% per project). That pot pays for selling: prospecting, outreach and replies, once M6 is built.
+- Hitting a funding limit refuses the run and tells you once. It doesn't pause the agent, so work resumes by itself when the next payment clears.
+
+**Cash flow:** the Anthropic API is prepaid. Credits are bought before use, and Stripe pays deposits out to your bank a few days after they clear. Top up Anthropic credits from those payouts.
+
+**Costs that come before the first sale.** These aren't AI costs, so the funding rule can't cover them: no customer money exists yet.
+
+| Item | Cost | How to keep it at £0 until the first sale |
+|---|---|---|
+| Railway (back end) | ~$5/month on Hobby once the trial credit runs out | Run the system on your PC until the first deposit, then move to Railway |
+| ICO data protection fee | £52/year | Legally required once you process personal data for marketing; can wait until outreach starts (M6) |
+| Outreach domain and mailbox | ~£10/year + ~£8/month | Only needed for cold email (M6), after the first sales |
+| Postmark | Free developer tier (100 emails/month) | Enough for the first customers |
+| Cloudflare Pages, Stripe | Free; Stripe takes a fee from each payment | — |
+
+### Domains (planned for M5, owner decision 13 Dec 2026)
+
+- **Registrar: Porkbun.** Its API can check availability and register domains, including .co.uk (about $4.68 for the first year and $5.66 to renew, checked Dec 2026).
+- **Registered in the customer's name.** The customer legally owns their domain, which avoids disputes if they leave.
+- **Paid from the deposit.** A domain is bought only after the deposit has cleared, only at cost and under the £20 allow-list price, and only once per project. The price appears as a line on the customer's quote. The purchase goes through the policy engine like any other spend.
+- **Renewals** are billed to the customer each year. If they don't pay, the domain is not renewed, and you are told well before it lapses.
+- **Needed:** a Porkbun account with API access turned on. Its balance is topped up from customer payments, the same way as the AI credits.
+
 ---
 
 ## 7. Management dashboard
@@ -285,7 +322,7 @@ A Next.js app on Railway, reachable only by you. Sign-in is a passkey plus an em
 | Orchestration | **Own state machine in `core`** (XState-style tables) | The £1,000 gate and permissions must be deterministic code we own. Agent frameworks (LangGraph, CrewAI) add abstraction without enforcing business rules. | LangGraph, CrewAI |
 | Agent intelligence | **Claude Messages API** with tool runner for 6 agents; **Claude Managed Agents** for the Builder | Short, controllable runs with typed tools for business agents. The Builder needs a real sandbox (bash, files, npm, git) for 1–3 hour sessions, which Managed Agents hosts and meters. | Claude Agent SDK on Railway (viable fallback if Managed Agents beta limits bite; our own container to secure) |
 | Website stack for clients | **Astro + vanilla CSS/GSAP where justified**, static output | Fast (Core Web Vitals), secure (no server to hack), cheap to host, easy for an AI to build and QA | WordPress (maintenance and security burden), Next.js (overkill for brochure sites) |
-| Client site hosting | **Cloudflare Pages** (free tier) + GitHub repo per client | Preview URL per commit for QA, free bandwidth, custom domains via API | Your current host if it has an API (decision D3) |
+| Client site hosting | **Cloudflare Pages** (free tier) + GitHub repo per client. Owner decision 13 Dec 2026: every client site is hosted free. | Free with no bandwidth cap, commercial use allowed, one project per client, preview URL per deploy for QA, custom domains via API | Netlify Free (300 credits a month shared by every client site; sites pause when they run out; Netlify expects agencies hosting many clients to pay) |
 | Transactional email and replies | **Postmark** | Best deliverability, inbound webhook with full body and attachments in one POST | Resend (inbound webhook sends metadata only) |
 | Cold outreach sending | **Google Workspace mailbox on a separate outreach domain** via the Gmail API, about 25 emails per mailbox per day, warmed up | Postmark and Resend forbid cold email in their terms. A separate domain protects your main domain's reputation. | Instantly/Smartlead (spammy reputation and cost) |
 | Payments | **Stripe** (Checkout, Invoicing, Billing for maintenance plans) | Webhooks for deposit-cleared, failed and dispute events; UK cards; hosted pages so no card data touches us | GoCardless (add later for Direct Debit plans if wanted) |
@@ -308,8 +345,8 @@ Assumptions: $1.30 = £1. Claude prices from Anthropic's current list (Opus 5.5 
 | Research and score one prospect | ~$0.10 | ~$0.01 |
 | Draft and check one outreach email | ~$0.05 | ~$0.02 |
 | Handle one inbound reply | ~$0.06 | ~$0.03 |
-| Strategy brief (incl. ~20 searches) | ~$0.60 | ~$0.60 (kept on Opus) |
-| Build a 4–6 page site, incl. 2–3 QA fix loops | ~$15–30 | ~$15–30 (kept on Opus) |
+| Strategy brief (incl. ~20 searches) | ~$0.60 | ~$0.30 (Sonnet 5.5, per D1) |
+| Build a 4–6 page site, incl. 2–3 QA fix loops | ~$15–30 | ~$8–15 (Sonnet 5.5, per D1; to be measured in the M3 exit test) |
 | QA pass (automated + vision review) | ~$0.30 | ~$0.30 |
 | **AI cost per delivered website (all stages)** | **≈ £15–30** | **≈ £15–30** |
 
@@ -338,7 +375,7 @@ For scale: at an average £800 per project, Starter's 4 sites bring in £3,200 a
 | Outreach domain | ~£10/year |
 | ICO data protection fee (required if you process personal data for marketing) | £52/year (tier 1) |
 | Legal review of your terms of business and privacy notice | ~£300–800 (strongly recommended, one-off) |
-| Client domains and hosting | Passed on to the client at cost, or bundled into the maintenance plan |
+| Client domains | Paid out of the customer's deposit; renewals billed to the customer yearly (see "Domains") |
 
 ---
 
@@ -387,12 +424,12 @@ Rough effort: M0–M1 take about 2 sessions, M2 one, M3 two or three, M4 two, M5
 
 | # | Decision | My recommendation |
 |---|---|---|
-| **D1** | **Model mix.** All agents on Claude Opus 5.5, or use cheaper models (Haiku 5.5 for prospect scoring and reply classification, Sonnet 5.5 for routine emails) while Strategist, Builder and QA stay on Opus | Start tiered. It cuts AI cost by roughly 40–50% and moves only low-risk tasks off Opus. Revisit after measuring in M6. |
+| **D1** | **Model mix.** | **Decided 13 Dec 2026:** the cheapest model that still passes QA. Every agent starts on Sonnet 5.5 (half Opus 5.5's price), set per agent in `agent_config`; the M3 exit test checks whether build quality holds. Haiku 5.5 for scoring and classification when M6 is built. |
 | **D2** | **Sole traders.** Most trades are sole traders, so cold email to them isn't allowed. Options: skip them / postal letters via an API such as Stannp (≈£1 per letter, which PECR doesn't restrict; GDPR still applies) / only respond when they enquire | Letters for high-scoring sole traders, capped at a monthly budget you set |
-| **D3** | **Client site hosting.** Which provider do you use today? | Cloudflare Pages for new sites unless your current host has a deploy API |
+| **D3** | **Client site hosting.** | **Decided 13 Dec 2026:** Cloudflare Pages, free, for every client site. The agent back end runs on Railway. |
 | **D4** | **Price book.** Packages, prices, deposit %, included revisions, discount floor, maintenance plan prices. Sales can't quote without these. | I'll draft a starting price book from UK market rates for you to edit |
 | **D5** | **Business identity.** Legal form (sole trader or Ltd), trading address, company number, ICO registration status, real portfolio items and real testimonials (if any) | Needed for legal email footers and the claims registry |
-| **D6** | **Spend caps.** Monthly AI hard cap and per-agent daily caps | £300/month total to start |
+| **D6** | **Spend caps.** | **Decided 13 Dec 2026:** customers fund all AI; see "Funding rule". The £300 monthly cap and per-agent daily caps stay as extra ceilings. |
 | **D7** | **AI disclosure in customer emails** | Disclose ("Livearte's project assistant"), with you named as account owner |
 | **D8** | **Approval channel** | Telegram + email |
 | **D9** | **Target areas and sectors to start** | One region (your town plus 30 miles), 3 sectors, to learn fast |

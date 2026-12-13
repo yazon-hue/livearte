@@ -121,6 +121,34 @@ export const engagements = pgTable(
   ],
 );
 
+/**
+ * What Livearte sells, at what price. Owner-edited (dashboard); agents quote only from this,
+ * so no agent can invent a price. Deposit is a share of the quote, in basis points.
+ */
+export const priceBook = pgTable(
+  "price_book",
+  {
+    code: text("code").primaryKey(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    pricePence: integer("price_pence").notNull(),
+    depositBp: integer("deposit_bp").notNull().default(5000),
+    maxPages: integer("max_pages").notNull(),
+    /** Design revision rounds included; null means unlimited. */
+    revisionRounds: integer("revision_rounds"),
+    /** What the customer gets, as shown on the quote. */
+    inclusions: jsonb("inclusions").notNull().default([]),
+    active: boolean("active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("price_book_price_ck", sql`${t.pricePence} > 0`),
+    check("price_book_deposit_ck", sql`${t.depositBp} between 1 and 10000`),
+    check("price_book_pages_ck", sql`${t.maxPages} >= 1`),
+  ],
+);
+
 export const quotes = pgTable(
   "quotes",
   {
@@ -128,6 +156,10 @@ export const quotes = pgTable(
     engagementId: uuid("engagement_id")
       .notNull()
       .references(() => engagements.id),
+    /** The package quoted, if any (custom quotes have none). */
+    packageCode: text("package_code").references(() => priceBook.code),
+    /** Share of the total due upfront, in basis points. Building can't start until it clears. */
+    depositBp: integer("deposit_bp").notNull().default(5000),
     status: text("status").notNull().default("draft"),
     supersedesId: uuid("supersedes_id"),
     createdBy: text("created_by").notNull(),
@@ -138,6 +170,7 @@ export const quotes = pgTable(
   },
   (t) => [
     index("quotes_engagement_idx").on(t.engagementId),
+    check("quotes_deposit_ck", sql`${t.depositBp} between 1 and 10000`),
     check(
       "quotes_status_ck",
       sql`${t.status} in ('draft','awaiting_approval','approved','sent','accepted','declined','rejected','expired','withdrawn','superseded')`,
@@ -217,6 +250,43 @@ export const payments = pgTable(
     check("payments_kind_ck", sql`${t.kind} in ('deposit','final','recurring')`),
     check("payments_status_ck", sql`${t.status} in ('pending','succeeded','failed','refunded','disputed')`),
   ],
+);
+
+/**
+ * A customer's private link into the portal. Only a SHA-256 of the token is stored, so a
+ * database leak doesn't leak working links. Links expire and can be revoked.
+ */
+export const portalTokens = pgTable(
+  "portal_tokens",
+  {
+    id: id(),
+    engagementId: uuid("engagement_id")
+      .notNull()
+      .references(() => engagements.id),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("portal_tokens_hash_uq").on(t.tokenHash), index("portal_tokens_engagement_idx").on(t.engagementId)],
+);
+
+/** Proof the customer accepted your terms before paying: who, when, from where, which version. */
+export const termsAcceptances = pgTable(
+  "terms_acceptances",
+  {
+    id: id(),
+    quoteId: uuid("quote_id")
+      .notNull()
+      .references(() => quotes.id),
+    termsVersion: text("terms_version").notNull(),
+    signerName: text("signer_name").notNull(),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    acceptedAt: createdAt(),
+  },
+  (t) => [uniqueIndex("terms_acceptances_quote_version_uq").on(t.quoteId, t.termsVersion)],
 );
 
 /* ───────────────────────────── Delivery ───────────────────────────── */
@@ -444,6 +514,8 @@ export const agentRuns = pgTable(
     id: id(),
     agent: text("agent").notNull(),
     taskId: uuid("task_id"),
+    /** The project this run was for, so its cost counts against that project's own budget. */
+    projectId: uuid("project_id").references(() => projects.id),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull().default(0),
     outputTokens: integer("output_tokens").notNull().default(0),
@@ -455,7 +527,7 @@ export const agentRuns = pgTable(
     outcome: text("outcome").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("agent_runs_agent_at_idx").on(t.agent, t.createdAt)],
+  (t) => [index("agent_runs_agent_at_idx").on(t.agent, t.createdAt), index("agent_runs_project_idx").on(t.projectId)],
 );
 
 /** Things that need the owner. One open escalation per dedupe key. */

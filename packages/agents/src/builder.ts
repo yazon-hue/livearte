@@ -7,6 +7,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Db } from "@livearte/db";
 import {
   agentHeadroomPence,
+  DEFAULT_AGENT_CONFIG,
   assertAgentMayRun,
   latestBrief,
   latestRequirements,
@@ -20,7 +21,8 @@ import { RUBRIC } from "@livearte/qa";
 import { anthropic, MissingCredentialError } from "./model";
 import { SKILL_DIR } from "./skill";
 
-export const BUILDER_MODEL = "claude-opus-5-5";
+/** Fixed when the Builder is provisioned: after changing it, run pnpm agents:provision again. */
+export const BUILDER_MODEL = DEFAULT_AGENT_CONFIG.builder.model;
 /** Upper bound on one build session, in USD at list price; the agent's remaining daily cap can lower it. */
 export const MAX_SESSION_USD = 30;
 const SESSION_TIMEOUT_MS = 3 * 60 * 60 * 1000;
@@ -124,7 +126,7 @@ export async function runBuild(
   client: Anthropic = anthropic(),
 ): Promise<BuildRun> {
   if (!existsSync(QA_BUNDLE)) throw new Error(`Static checker bundle missing at ${QA_BUNDLE}: run pnpm --filter @livearte/qa bundle`);
-  await assertAgentMayRun(db, "builder");
+  await assertAgentMayRun(db, "builder", { projectId: args.projectId });
   const brief = await latestBrief(db, args.projectId);
   const req = await latestRequirements(db, args.projectId);
   if (!brief || !req) throw new Error(`Project ${args.projectId} has no approved brief`);
@@ -157,7 +159,7 @@ export async function runBuild(
     resources!.push({ type: "file", file_id: uploaded.id, mount_path: `/workspace/livearte/${m.path}` });
   }
 
-  const budgetUsd = await remainingBuilderUsd(db);
+  const budgetUsd = await remainingBuilderUsd(db, args.projectId);
   const session = await client.beta.sessions.create({
     agent: ids.agentId,
     environment_id: ids.environmentId,
@@ -185,6 +187,7 @@ export async function runBuild(
       agent: "builder",
       model: BUILDER_MODEL,
       taskId: args.taskId,
+      projectId: args.projectId,
       outcome: `session:${outcome}`,
       usage: {
         inputTokens: u.input_tokens ?? 0,
@@ -220,10 +223,10 @@ export class BuildFailedError extends Error {
   }
 }
 
-/** USD the Builder may still spend today, capped per session. */
-async function remainingBuilderUsd(db: Db): Promise<number> {
+/** USD this build may spend: the tightest of the Builder's caps, what customers have funded and this project's own allowance. */
+async function remainingBuilderUsd(db: Db, projectId: string): Promise<number> {
   const settings = await loadSettings(db);
-  const usd = (await agentHeadroomPence(db, "builder")) / 100 / settings.gbpPerUsd;
+  const usd = (await agentHeadroomPence(db, "builder", { projectId })) / 100 / settings.gbpPerUsd;
   return Math.min(MAX_SESSION_USD, usd);
 }
 

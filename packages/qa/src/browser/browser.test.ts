@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CSS, DEFECTS, page, VAN_SVG } from "../../fixtures/browser/site";
 import { checkSite, withBrowserFindings } from "../run";
 import { loadSiteFromDir } from "../load";
-import { BROWSER_IMPLEMENTED, runBrowserChecks, type BrowserResult } from "./runner";
+import { BROWSER_IMPLEMENTED, pageUrl, runBrowserChecks, type BrowserResult } from "./runner";
 import { serveDir } from "./serve";
 
 let dir: string;
@@ -79,5 +79,13 @@ describe("browser runner", () => {
     expect(merged.verdict).toBe("fail");
     // L10 (trust signal and service count above the fold) is left to the QA agent's review.
     expect(merged.pending.browser ?? []).toEqual(["L10"]);
+  });
+});
+
+describe("page URLs", () => {
+  it("joins every path form the loaders produce", () => {
+    expect(pageUrl("http://127.0.0.1:5000", "index.html")).toBe("http://127.0.0.1:5000/index.html");
+    expect(pageUrl("http://127.0.0.1:5000/", "/contact/")).toBe("http://127.0.0.1:5000/contact/");
+    expect(pageUrl("https://x.pages.dev", "contact\\index.html")).toBe("https://x.pages.dev/contact/index.html");
   });
 });

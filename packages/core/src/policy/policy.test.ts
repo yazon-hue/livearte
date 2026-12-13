@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, evaluateCommit, type ApprovalRecord } from "./gate";
 import { committedValuePence, lineValuePence, LIVE_QUOTE_STATUSES, type QuoteStatus, type ValueLine, type ValueQuote } from "./value";
 import { AUTONOMY, autonomyOf } from "./autonomy";
-import { costMillipence, evaluateBudget } from "./budget";
+import { costMillipence, evaluateBudget, fundedAiCapPence, projectAiCapPence } from "./budget";
 import {
   emailDomain,
   isCorporateSubscriber,
@@ -142,11 +142,40 @@ describe("AI cost and budget", () => {
     expect(() => costMillipence("mystery-model", { inputTokens: 1, outputTokens: 1 }, 1)).toThrow(/No price/);
   });
 
+  const base = {
+    agentSpentTodayMillipence: 0,
+    agentDailyCapPence: 500,
+    globalSpentMonthMillipence: 0,
+    globalMonthlyCapPence: 30_000,
+    allTimeSpentMillipence: 0,
+    fundedCapPence: 10_000,
+  };
+
   it("stops at the agent's daily cap, then at the global monthly cap", () => {
-    const base = { agentSpentTodayMillipence: 0, agentDailyCapPence: 500, globalSpentMonthMillipence: 0, globalMonthlyCapPence: 30_000 };
     expect(evaluateBudget(base)).toEqual({ ok: true });
     expect(evaluateBudget({ ...base, agentSpentTodayMillipence: 500_000 })).toMatchObject({ ok: false, scope: "agent_daily" });
     expect(evaluateBudget({ ...base, globalSpentMonthMillipence: 30_000_000 })).toMatchObject({ ok: false, scope: "global_monthly" });
+  });
+
+  it("with no customer money in, nothing may be spent (agents sell first)", () => {
+    expect(fundedAiCapPence(0, DEFAULT_SETTINGS.aiRevenueShareBp, DEFAULT_SETTINGS.aiSeedPence)).toBe(0);
+    expect(evaluateBudget({ ...base, fundedCapPence: 0 })).toMatchObject({ ok: false, scope: "revenue_funded", capPence: 0 });
+  });
+
+  it("AI spend ever stays within a share of cleared revenue, plus any owner seed", () => {
+    expect(fundedAiCapPence(47_500, 1_500, 0)).toBe(7_125); // 15% of a £475 deposit
+    expect(fundedAiCapPence(47_500, 1_500, 1_000)).toBe(8_125);
+    expect(fundedAiCapPence(-5, 1_500, -5)).toBe(0); // refunds or bad settings never create budget
+    expect(evaluateBudget({ ...base, fundedCapPence: 7_125, allTimeSpentMillipence: 7_124_000 })).toEqual({ ok: true });
+    expect(evaluateBudget({ ...base, fundedCapPence: 7_125, allTimeSpentMillipence: 7_125_000 })).toMatchObject({ ok: false, scope: "revenue_funded" });
+  });
+
+  it("a project spends only its own allowance: a share of what that customer paid, up to a ceiling", () => {
+    expect(projectAiCapPence(47_500, 1_000, 5_000)).toBe(4_750);
+    expect(projectAiCapPence(200_000, 1_000, 5_000)).toBe(5_000);
+    expect(projectAiCapPence(0, 1_000, 5_000)).toBe(0);
+    expect(evaluateBudget({ ...base, project: { spentMillipence: 4_749_000, capPence: 4_750 } })).toEqual({ ok: true });
+    expect(evaluateBudget({ ...base, project: { spentMillipence: 4_750_000, capPence: 4_750 } })).toMatchObject({ ok: false, scope: "project" });
   });
 });
 

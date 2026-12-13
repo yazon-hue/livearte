@@ -7,10 +7,14 @@ import { flushOutbox, raiseEscalation, runWatchdog, seedAgentConfig, type Outbox
 import { registerSchedules } from "./jobs";
 import { startDispatcher, type TaskHandler } from "./dispatcher";
 import { pipelineHandlers, productionDeps } from "./pipeline";
+import { outboxHandlers, productionChannels } from "./messaging";
 
 const env = loadEnv(
   baseEnvSchema.extend({
     HEARTBEAT_URL_WORKER: z.string().url().optional().or(z.literal("").transform(() => undefined)),
+    /** The api service's public address: quote emails link to the portal there. */
+    PUBLIC_PORTAL_URL: z.string().url().optional(),
+    PUBLIC_CONTACT_EMAIL: z.string().email().default("livearte.net@gmail.com"),
   }),
 );
 const version = process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? "dev";
@@ -22,10 +26,18 @@ const { db, close } = createDb(env.DATABASE_URL);
 const startedAt = new Date();
 
 /**
- * Outbox delivery per kind. Empty in M1: email (Postmark) and owner notifications
- * (Telegram) arrive in M4. Until then those items wait as "pending" — visible, never faked.
+ * Outbox delivery per kind (M4): customer email through Gmail, owner alerts through Telegram.
+ * A channel without credentials has no handler: its items wait as "pending", visible, never faked.
  */
-const OUTBOX_HANDLERS: Record<string, OutboxHandler> = {};
+const channels = productionChannels(env.PUBLIC_PORTAL_URL);
+const OUTBOX_HANDLERS: Record<string, OutboxHandler> = outboxHandlers(db, {
+  ...channels,
+  ctx: { portalUrl: env.PUBLIC_PORTAL_URL ?? "", businessName: process.env.EMAIL_FROM_NAME ?? "Livearte", businessEmail: env.PUBLIC_CONTACT_EMAIL },
+});
+for (const m of channels.missing) {
+  log.warn({ variable: m.variable }, m.message);
+  await raiseEscalation(db, { kind: "missing_credential", summary: m.message, dedupeKey: `credential:${m.variable}` });
+}
 
 /**
  * Agent task handlers by task type. M3: Strategist, Builder (with Cloudflare preview) and QA.
@@ -54,6 +66,8 @@ await boss.work("system.heartbeat", async () => {
 
 await boss.work("system.outbox", async () => {
   const r = await flushOutbox(db, OUTBOX_HANDLERS, async (dead) => {
+    // An alert that can't be delivered mustn't raise another alert about itself.
+    if (dead.kind === "notify.owner") return void log.error(dead, "owner alert undeliverable");
     await raiseEscalation(db, {
       kind: "delivery_failed",
       summary: `Couldn't deliver ${dead.kind} after several attempts: ${dead.error.slice(0, 200)}`,

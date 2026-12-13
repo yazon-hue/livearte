@@ -29,6 +29,27 @@
       "when": 1797184397034,
       "tag": "0003_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797200622310,
+      "tag": "0004_project_ai_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797201438169,
+      "tag": "0005_price_book",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797201694899,
+      "tag": "0006_portal",
+      "breakpoints": true
     }
   ]
 }

@@ -166,7 +166,13 @@ describe("outbox: external effects are delivered exactly once", () => {
 });
 
 describe("agent budgets and pausing (Phase 9 'a project exceeds its budget')", () => {
+  // These tests are about the daily and monthly caps, so AI is funded here with an owner seed.
+  // Funding from customer payments has its own tests (funding.integration.test.ts).
+  const setSeed = (pence: number) =>
+    h.db.insert(schema.policySettings).values({ key: "ai_seed_pence", value: pence }).onConflictDoUpdate({ target: schema.policySettings.key, set: { value: pence } });
+
   it("an agent over its daily cap is paused and the owner told", async () => {
+    await setSeed(100_000);
     await assertAgentMayRun(h.db, "qa");
     // QA's cap is £5.00/day. Spend ~£6.16 in one run.
     await recordAgentRun(h.db, { agent: "qa", model: "claude-opus-5-5", usage: { inputTokens: 2_000_000, outputTokens: 0 }, outcome: "ok" });
@@ -183,6 +189,7 @@ describe("agent budgets and pausing (Phase 9 'a project exceeds its budget')", (
     await h.db.update(schema.policySettings).set({ value: 1 }).where(eq(schema.policySettings.key, "monthly_ai_cap_pence"));
     await expect(assertAgentMayRun(h.db, "delivery")).rejects.toThrow(/monthly AI cap/);
     await h.db.update(schema.policySettings).set({ value: 30_000 }).where(eq(schema.policySettings.key, "monthly_ai_cap_pence"));
+    await setSeed(0);
   });
 });
 

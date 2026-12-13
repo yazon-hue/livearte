@@ -70,7 +70,7 @@ export async function runBrowserChecks(baseUrl: string, pages: BrowserPage[], ct
           page.on("requestfailed", (r) => { if (r.url().startsWith(origin)) failed.push(`failed ${r.url().slice(origin.length)}`); });
 
           const at = { page: p.path, viewport: vpName };
-          const resp = await page.goto(baseUrl + p.path, { waitUntil: "load" });
+          const resp = await page.goto(pageUrl(baseUrl, p.path), { waitUntil: "load" });
           if (!resp || resp.status() >= 400) {
             add({ ruleId: "X2", level: "fail", message: `Page returned ${resp?.status() ?? "no response"}`, ...at });
             await page.close();
@@ -118,7 +118,7 @@ export async function runBrowserChecks(baseUrl: string, pages: BrowserPage[], ct
 
     if (opts.vitals !== false) {
       for (const p of pages) {
-        const m = await measureVitals(browser, baseUrl + p.path);
+        const m = await measureVitals(browser, pageUrl(baseUrl, p.path));
         res.metrics[p.path] = m;
         const bad: string[] = [];
         if (m.lcpMs !== undefined && m.lcpMs > 2500) bad.push(`LCP ${Math.round(m.lcpMs)}ms (limit 2500)`);
@@ -329,4 +329,9 @@ async function measureVitals(browser: Browser, url: string): Promise<{ lcpMs?: n
   } finally {
     await context.close();
   }
+}
+
+/** Join a site's base URL and a page path, whether the path is "/contact/", "contact/index.html" or a Windows path. */
+export function pageUrl(baseUrl: string, path: string): string {
+  return `${baseUrl.replace(/\/+$/, "")}/${path.replace(/\\/g, "/").replace(/^\/+/, "")}`;
 }

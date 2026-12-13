@@ -118,6 +118,7 @@ export function pipelineHandlers(deps: PipelineDeps): Record<string, TaskHandler
         const review = await reviewSite(
           deps.call,
           {
+            projectId: build.projectId,
             brief: brief.data,
             requirements: req.data,
             pages: inputs.map((i) => ({ path: i.path, text: parsePage(i).text })),

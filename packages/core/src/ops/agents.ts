@@ -1,7 +1,7 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { schema, type Executor } from "@livearte/db";
 import { PolicyError } from "../errors";
-import { costMillipence, evaluateBudget, type Usage } from "../policy/budget";
+import { costMillipence, evaluateBudget, fundedAiCapPence, projectAiCapPence, type Usage } from "../policy/budget";
 import { audit } from "./audit";
 import { raiseEscalation } from "./escalations";
 import { loadSettings } from "./settings";
@@ -17,15 +17,20 @@ export const AGENTS = [
 ] as const;
 export type AgentName = (typeof AGENTS)[number];
 
-/** Starting configuration, written once; the owner edits it from the dashboard. */
+/**
+ * Starting configuration, written once; the owner edits it from the dashboard.
+ * Owner decision 13 Dec 2026: the cheapest model that still passes QA. Every agent starts on
+ * Sonnet 5.5 (half Opus 5.5's price); the M3 exit test measures whether that holds.
+ */
+export const DEFAULT_MODEL = "claude-sonnet-5-5";
 export const DEFAULT_AGENT_CONFIG: Record<AgentName, { model: string; dailyCapPence: number; perRunTokenBudget: number }> = {
-  business_development: { model: "claude-opus-5-5", dailyCapPence: 500, perRunTokenBudget: 60_000 },
-  sales: { model: "claude-opus-5-5", dailyCapPence: 400, perRunTokenBudget: 40_000 },
-  crm: { model: "claude-opus-5-5", dailyCapPence: 300, perRunTokenBudget: 40_000 },
-  strategist: { model: "claude-opus-5-5", dailyCapPence: 500, perRunTokenBudget: 200_000 },
-  builder: { model: "claude-opus-5-5", dailyCapPence: 4000, perRunTokenBudget: 2_000_000 },
-  qa: { model: "claude-opus-5-5", dailyCapPence: 500, perRunTokenBudget: 120_000 },
-  delivery: { model: "claude-opus-5-5", dailyCapPence: 200, perRunTokenBudget: 40_000 },
+  business_development: { model: DEFAULT_MODEL, dailyCapPence: 500, perRunTokenBudget: 60_000 },
+  sales: { model: DEFAULT_MODEL, dailyCapPence: 400, perRunTokenBudget: 40_000 },
+  crm: { model: DEFAULT_MODEL, dailyCapPence: 300, perRunTokenBudget: 40_000 },
+  strategist: { model: DEFAULT_MODEL, dailyCapPence: 500, perRunTokenBudget: 200_000 },
+  builder: { model: DEFAULT_MODEL, dailyCapPence: 4000, perRunTokenBudget: 2_000_000 },
+  qa: { model: DEFAULT_MODEL, dailyCapPence: 500, perRunTokenBudget: 120_000 },
+  delivery: { model: DEFAULT_MODEL, dailyCapPence: 200, perRunTokenBudget: 40_000 },
 };
 
 export async function seedAgentConfig(db: Executor): Promise<void> {
@@ -48,36 +53,110 @@ async function sumCost(db: Executor, period: "day" | "month", now: Date, agent?:
   return Number(rows[0]?.total ?? 0);
 }
 
-/** How much of an agent's daily cap is left, in pence (never negative). */
-export async function agentHeadroomPence(db: Executor, agent: AgentName, now = new Date()): Promise<number> {
-  const [cfg] = await db.select().from(schema.agentConfig).where(eq(schema.agentConfig.agent, agent));
-  if (!cfg) return 0;
-  return Math.max(0, cfg.dailyCapPence - (await sumCost(db, "day", now, agent)) / 1000);
+const SUCCEEDED = eq(schema.payments.status, "succeeded");
+
+/** AI spend ever, in millipence (optionally for one project). */
+async function sumAllTime(db: Executor, projectId?: string): Promise<number> {
+  const rows = await db
+    .select({ total: sql<string>`coalesce(sum(${schema.agentRuns.costMillipence}), 0)` })
+    .from(schema.agentRuns)
+    .where(projectId ? eq(schema.agentRuns.projectId, projectId) : undefined);
+  return Number(rows[0]?.total ?? 0);
+}
+
+/** Customer money that has actually cleared (refunded and disputed payments don't count). */
+async function clearedRevenuePence(db: Executor): Promise<number> {
+  const rows = await db.select({ total: sql<string>`coalesce(sum(${schema.payments.amountPence}), 0)` }).from(schema.payments).where(SUCCEEDED);
+  return Number(rows[0]?.total ?? 0);
+}
+
+async function projectPaidPence(db: Executor, projectId: string): Promise<number> {
+  const rows = await db
+    .select({ total: sql<string>`coalesce(sum(${schema.payments.amountPence}), 0)` })
+    .from(schema.payments)
+    .innerJoin(schema.projects, eq(schema.projects.engagementId, schema.payments.engagementId))
+    .where(and(eq(schema.projects.id, projectId), SUCCEEDED));
+  return Number(rows[0]?.total ?? 0);
+}
+
+/** What a project's customer has paid for AI, and how much of it is left. */
+export async function projectAiBudget(db: Executor, projectId: string): Promise<{ capPence: number; spentPence: number; remainingPence: number }> {
+  const settings = await loadSettings(db);
+  const capPence = projectAiCapPence(await projectPaidPence(db, projectId), settings.projectAiShareBp, settings.projectAiCeilingPence);
+  const spentPence = (await sumAllTime(db, projectId)) / 1000;
+  return { capPence, spentPence, remainingPence: Math.max(0, capPence - spentPence) };
 }
 
 /**
- * Call before every agent run. Throws if the agent is paused or a spend cap is hit;
- * hitting a cap pauses the agent and tells the owner.
- * Pass the pool, not a transaction: the pause must persist even though this throws.
+ * The most an agent may spend right now, in pence: the tightest of its daily cap, the monthly
+ * cap, what customer money has funded, and (for project work) that project's own allowance.
  */
-export async function assertAgentMayRun(db: Executor, agent: AgentName, now = new Date()): Promise<void> {
+export async function agentHeadroomPence(db: Executor, agent: AgentName, opts: { projectId?: string; now?: Date } = {}): Promise<number> {
+  const now = opts.now ?? new Date();
+  const [cfg] = await db.select().from(schema.agentConfig).where(eq(schema.agentConfig.agent, agent));
+  if (!cfg) return 0;
+  const settings = await loadSettings(db);
+  const limits = [
+    cfg.dailyCapPence - (await sumCost(db, "day", now, agent)) / 1000,
+    settings.monthlyAiCapPence - (await sumCost(db, "month", now)) / 1000,
+    fundedAiCapPence(await clearedRevenuePence(db), settings.aiRevenueShareBp, settings.aiSeedPence) - (await sumAllTime(db)) / 1000,
+  ];
+  if (opts.projectId) limits.push((await projectAiBudget(db, opts.projectId)).remainingPence);
+  return Math.max(0, Math.min(...limits));
+}
+
+/**
+ * Call before every agent run. Throws if the agent is paused or any spend limit is hit.
+ * - Daily or monthly cap: the agent is paused and the owner told.
+ * - Not yet funded by customer money: refused (agents must sell before they spend).
+ * - The project's own allowance used up: refused, and the owner told about that project.
+ * Pass the pool, not a transaction: the pause must persist even though this throws.
+ * Returns the agent's configuration (its model is the owner's choice, set in the dashboard).
+ */
+export async function assertAgentMayRun(
+  db: Executor,
+  agent: AgentName,
+  opts: { projectId?: string; now?: Date } = {},
+): Promise<{ model: string }> {
+  const now = opts.now ?? new Date();
   const [cfg] = await db.select().from(schema.agentConfig).where(eq(schema.agentConfig.agent, agent));
   if (!cfg) throw new PolicyError("AGENT_PAUSED", `Agent ${agent} is not configured`);
   if (!cfg.enabled) throw new PolicyError("AGENT_PAUSED", `Agent ${agent} is paused: ${cfg.pausedReason ?? "by owner"}`);
 
   const settings = await loadSettings(db);
+  const project = opts.projectId ? await projectAiBudget(db, opts.projectId) : undefined;
   const decision = evaluateBudget({
     agentSpentTodayMillipence: await sumCost(db, "day", now, agent),
     agentDailyCapPence: cfg.dailyCapPence,
     globalSpentMonthMillipence: await sumCost(db, "month", now),
     globalMonthlyCapPence: settings.monthlyAiCapPence,
+    allTimeSpentMillipence: await sumAllTime(db),
+    fundedCapPence: fundedAiCapPence(await clearedRevenuePence(db), settings.aiRevenueShareBp, settings.aiSeedPence),
+    project: project && { spentMillipence: project.spentPence * 1000, capPence: project.capPence },
   });
-  if (decision.ok) return;
+  if (decision.ok) return { model: cfg.model };
 
+  const pounds = (p: number) => `£${(p / 100).toFixed(2)}`;
+  if (decision.scope === "revenue_funded") {
+    await raiseEscalation(db, {
+      kind: "ai_unfunded",
+      summary: `AI spend has reached what customer payments fund (${pounds(decision.capPence)}). Agents wait for the next cleared payment.`,
+      dedupeKey: "ai_unfunded",
+    });
+    throw new PolicyError("UNFUNDED", `Agent ${agent}: AI spend is only allowed from customer payments, and ${pounds(decision.capPence)} is used up`);
+  }
+  if (decision.scope === "project") {
+    await raiseEscalation(db, {
+      kind: "project_ai_budget",
+      summary: `Project used its AI allowance of ${pounds(decision.capPence)} (a share of what the customer paid)`,
+      dedupeKey: `project:${opts.projectId}:ai_budget`,
+      entityType: "project",
+      entityId: opts.projectId,
+    });
+    throw new PolicyError("BUDGET_EXCEEDED", `Agent ${agent}: this project's AI allowance of ${pounds(decision.capPence)} is used up`);
+  }
   const reason =
-    decision.scope === "agent_daily"
-      ? `daily cap of £${(decision.capPence / 100).toFixed(2)} reached`
-      : `monthly AI cap of £${(decision.capPence / 100).toFixed(2)} reached`;
+    decision.scope === "agent_daily" ? `daily cap of ${pounds(decision.capPence)} reached` : `monthly AI cap of ${pounds(decision.capPence)} reached`;
   await pauseAgent(db, agent, reason, "system:budget");
   throw new PolicyError("BUDGET_EXCEEDED", `Agent ${agent}: ${reason}`);
 }
@@ -106,13 +185,14 @@ export async function resumeAgent(db: Executor, agent: AgentName, actor: string)
 /** Record one model call or session, priced at today's rates. Returns its cost in millipence. */
 export async function recordAgentRun(
   db: Executor,
-  run: { agent: AgentName; model: string; usage: Usage; outcome: string; taskId?: string },
+  run: { agent: AgentName; model: string; usage: Usage; outcome: string; taskId?: string; projectId?: string },
 ): Promise<number> {
   const settings = await loadSettings(db);
   const cost = costMillipence(run.model, run.usage, settings.gbpPerUsd);
   await db.insert(schema.agentRuns).values({
     agent: run.agent,
     taskId: run.taskId ?? null,
+    projectId: run.projectId ?? null,
     model: run.model,
     inputTokens: run.usage.inputTokens,
     outputTokens: run.usage.outputTokens,

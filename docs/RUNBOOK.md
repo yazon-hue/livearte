@@ -115,9 +115,13 @@ You need these accounts. Each step says exactly what to copy where.
 
 Until each one is set, the matching tasks raise one "missing credential" escalation and retry with backoff. They never pretend to succeed.
 
-**Spending limits:**
-- Each Builder session has a hard spending cap, enforced by Anthropic: the Builder's remaining daily cap, at most $30 per session.
-- Every model call and session is priced into `agent_runs`.
+**Spending limits (customers pay for the AI; see ARCHITECTURE "Funding rule"):**
+- No agent can call Claude until a customer payment has cleared. Before your first sale, the system escalates "AI unfunded" once and waits. Make the first sale yourself from a manual lead.
+- A project's agents spend at most 10% of what that customer paid, and never more than £50. All AI spend ever stays under 15% of cleared payments.
+- Each Builder session has a hard spending cap, enforced by Anthropic: the tightest of the Builder's daily cap, the funded amount and the project's remaining allowance, at most $30.
+- Every model call and session is priced into `agent_runs`, with its project.
+- The Anthropic API is prepaid: top up credits from Stripe payouts, never ahead of them.
+- To change a share or ceiling, edit `ai_revenue_share_bp`, `ai_seed_pence`, `project_ai_share_bp` or `project_ai_ceiling_pence` in `policy_settings` (a dashboard page arrives in M7).
 
 **Checking a built site yourself:**
 
@@ -127,10 +131,46 @@ pnpm qa:check <folder> --context brief-context.json --browser --screenshots shot
 
 **Changing the Builder's instructions:** edit `BUILDER_SYSTEM` in `packages/agents/src/builder.ts`, then run `pnpm agents:provision` again and update the two IDs.
 
-## 10. Known limits at this stage
+## 10. Customers, quotes and payments (M4)
+
+**The journey, with no AI until money has cleared:**
+1. You add a customer you found yourself (`registerManualLead`) and quote a package from the price book (`quotePackage`). Prices come only from the price book: Sketch £395, Portrait £950 and Masterpiece £1,850, each with a 50% deposit. Edit them in the `price_book` table.
+2. Up to £1,000, the quote is emailed straight away. Over £1,000, or two quotes for one customer that add up to more, it waits in the **Approval Centre** (`/approvals` on the dashboard) and your phone gets a Telegram alert. Nothing reaches the customer until you approve. Undecided requests lapse after their expiry, and the customer gets a polite email. Nothing is ever approved by default.
+3. The quote email holds a private portal link (valid for 30 days; only a hash is stored). The customer accepts the quote and your terms, typing their name, and pays the deposit through Stripe Checkout. We never see card details.
+4. Stripe's signed webhook is the only thing that records money. A deposit that matches the quote opens the project, emails the customer the details form, and alerts you. A wrong amount is held as pending and escalated. Refunds and disputes are recorded and escalated. A replayed event changes nothing.
+5. The customer fills in their details and uploads photos in the portal. Once nothing is missing, the Strategist starts, paid for by their deposit.
+
+**To switch it on (one time).** Set each variable on the Railway service named:
+
+| What | Where to get it | Variables | Service |
+|---|---|---|---|
+| Your terms | Fill every `[CONFIRM: …]` in `docs/legal/terms-of-business.md`, have a solicitor review it, then change its `version`. Customers can't accept online until then. | — | — |
+| Public addresses | Generate a domain for the api service in Railway (Settings → Networking) | `PUBLIC_URL` on api, and the same value as `PUBLIC_PORTAL_URL` on the worker | api, worker |
+| Stripe | dashboard.stripe.com → Developers → API keys. Start with the test key (`sk_test_…`). Then Developers → Webhooks → add endpoint `https://<api domain>/webhooks/stripe` with events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `charge.refunded` and `charge.dispute.created`, and copy its signing secret | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | api |
+| Photo storage | Cloudflare dashboard → R2 → create a private bucket, then *Manage R2 API tokens* → create a token with Object Read & Write on that bucket | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | api |
+| Email | On livearte.net@gmail.com, turn on 2-Step Verification, then myaccount.google.com/apppasswords → create an app password | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | worker |
+| Phone alerts | In Telegram, message @BotFather → `/newbot` for the token. Send your new bot a message, then open `https://api.telegram.org/bot<token>/getUpdates` and copy `chat.id` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | worker |
+
+Stripe, R2, Gmail and Telegram are free to set up. Stripe takes its standard fee per card payment (from the payment itself), and R2 is free up to 10 GB.
+
+Until each one is set, nothing pretends to work. A missing Stripe key shows the customer "online payment isn't available right now; your acceptance is saved" and escalates. Missing R2 settings ask the customer to email files instead, and escalate. Missing Gmail or Telegram settings leave those messages waiting in the outbox, and the worker raises one escalation on start.
+
+**Trying it locally:** start the local database, add two simulated customers (it refuses anything but a local database), then open the printed portal links with `pnpm dev:api` running:
+
+```powershell
+pnpm db:local
+```
+
+```powershell
+pnpm exec tsx --env-file=.env scripts/demo-customer.ts
+```
+
+## 11. Known limits at this stage
 
 - Until M7, the dashboard uses a single password (HTTP Basic over HTTPS). M7 replaces it with passkey sign-in.
 - QA runs inside the worker. A separate QA runner service is only worth adding if builds queue behind QA.
 - Page speed (P5) is measured in the lab on a throttled phone. Responsiveness to taps (INP) needs real visitors, so it's measured after launch.
-- Customer photos can't reach the Builder until asset upload and storage (Cloudflare R2) arrive with the customer portal in M4. Until then, a photo-led brief is escalated to you before any build money is spent, and type-led briefs build normally.
+- Customers can now upload photos (checked by their contents and stored privately in R2), but the Builder can't read them yet. Until it can, a photo-led brief is escalated to you before any build money is spent, and type-led briefs build normally.
+- Replies from customers arrive in your Gmail inbox as normal. The system doesn't read them yet: that comes with the CRM agent, which needs revenue to run under the funding rule.
+- The balance payment (before go-live) uses the same Checkout and webhook code, but nothing requests it yet. That arrives with launch in M5.
 - The Railway build now installs Chromium (`playwright install --with-deps chromium`). This is unverified on Railway until the first deploy.

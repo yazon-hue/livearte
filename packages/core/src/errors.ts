@@ -1,7 +1,7 @@
 /** A business rule refused an action. Agents receive the message as their tool result. */
 export class PolicyError extends Error {
   constructor(
-    readonly code: "APPROVAL_REQUIRED" | "NOT_AUTONOMOUS" | "BUDGET_EXCEEDED" | "SUPPRESSED" | "DEPOSIT_REQUIRED" | "AGENT_PAUSED",
+    readonly code: "APPROVAL_REQUIRED" | "NOT_AUTONOMOUS" | "BUDGET_EXCEEDED" | "SUPPRESSED" | "DEPOSIT_REQUIRED" | "AGENT_PAUSED" | "UNFUNDED",
     message: string,
   ) {
     super(message);

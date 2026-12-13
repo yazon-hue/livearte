@@ -10,6 +10,12 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "aws4fetch": "^1.0.20",
+    "nodemailer": "^10.6.6",
+    "stripe": "^23.3.0",
     "wrangler": "^4.173.1"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
   }
 }

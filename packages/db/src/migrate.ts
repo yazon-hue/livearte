@@ -9,7 +9,7 @@ import { createDb } from "./index";
 export async function runMigrations(url: string): Promise<void> {
   const { db, close } = createDb(url, { max: 1 });
   try {
-    await migrate(db, { migrationsFolder: fileURLToPath(new URL("../migrations", import.meta.url)) });
+    await migrate(db, { migrationsFolder: fileURLToPath(new URL(/*turbopackIgnore: true*/ "../migrations", import.meta.url)) });
   } finally {
     await close();
   }

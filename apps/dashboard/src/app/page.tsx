@@ -68,7 +68,10 @@ export default async function SystemPage() {
         </table>
       )}
 
-      <footer className="muted">Business views (pipeline, projects, approvals, agents) arrive with later milestones.</footer>
+      <p>
+        <a href="/approvals">Approval Centre and alerts</a>
+      </p>
+      <footer className="muted">Pipeline, projects and agent views arrive with later milestones.</footer>
     </main>
   );
 }

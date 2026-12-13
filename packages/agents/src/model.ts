@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import type { Db } from "@livearte/db";
-import { assertAgentMayRun, recordAgentRun, type AgentName, type Usage } from "@livearte/core";
+import { assertAgentMayRun, MODEL_PRICES, recordAgentRun, type AgentName, type Usage } from "@livearte/core";
 
 /** A required credential isn't configured. The worker turns this into an owner escalation, never a silent fallback. */
 export class MissingCredentialError extends Error {
@@ -33,8 +33,9 @@ export type Turn = Anthropic.Beta.BetaMessageParam;
 
 export interface StructuredRequest<S extends z.ZodType> {
   agent: AgentName;
-  model: string;
   taskId?: string;
+  /** The project the call is for: its cost counts against that project's allowance. */
+  projectId?: string;
   /** Stable text (instructions, the skill): cached across calls. */
   system: string;
   messages: Turn[];
@@ -60,9 +61,10 @@ export type ModelCaller = <S extends z.ZodType>(req: StructuredRequest<S>) => Pr
  */
 export function claudeCaller(db: Db): ModelCaller {
   return async (req) => {
-    await assertAgentMayRun(db, req.agent);
+    // Refuses unless customer payments fund the spend; returns the owner-chosen model.
+    const { model } = await assertAgentMayRun(db, req.agent, { projectId: req.projectId });
     const stream = anthropic().beta.messages.stream({
-      model: req.model,
+      model,
       max_tokens: req.maxTokens,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
@@ -78,7 +80,8 @@ export function claudeCaller(db: Db): ModelCaller {
       cacheWriteTokens: msg.usage.cache_creation_input_tokens ?? 0,
     };
     const ok = msg.stop_reason === "end_turn" && msg.parsed_output != null;
-    await recordAgentRun(db, { agent: req.agent, model: req.model, usage, outcome: ok ? "ok" : `stop:${msg.stop_reason}`, taskId: req.taskId });
+    // A server-side fallback may have answered on another model: price what actually ran.
+    await recordAgentRun(db, { agent: req.agent, model: MODEL_PRICES[msg.model] ? msg.model : model, usage, outcome: ok ? "ok" : `stop:${msg.stop_reason}`, taskId: req.taskId, projectId: req.projectId });
 
     if (msg.stop_reason === "refusal") throw new AgentOutputError("The model declined this request", msg.stop_reason);
     if (msg.stop_reason === "max_tokens") throw new AgentOutputError(`Output hit the ${req.maxTokens}-token limit`, msg.stop_reason);

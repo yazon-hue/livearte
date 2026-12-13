@@ -12,7 +12,6 @@ import {
 import type { ModelCaller, Turn } from "./model";
 import { skillText } from "./skill";
 
-export const STRATEGIST_MODEL = "claude-opus-5-5";
 const MAX_ATTEMPTS = 3;
 
 const SYSTEM = `You are the Website Strategist at Livearte, a UK web agency for small businesses.
@@ -61,7 +60,7 @@ export async function writeBrief(db: Db, call: ModelCaller, projectId: string, t
 
   let lastIssues = "";
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const res = await call({ agent: "strategist", model: STRATEGIST_MODEL, taskId, system, messages, schema: BriefSchema, effort: "high", maxTokens: 32_000 });
+    const res = await call({ agent: "strategist", taskId, projectId, system, messages, schema: BriefSchema, effort: "high", maxTokens: 32_000 });
     try {
       const saved = await saveBrief(db, projectId, req.id, res.output, "agent:strategist");
       return { briefId: saved.id, attempts: attempt };

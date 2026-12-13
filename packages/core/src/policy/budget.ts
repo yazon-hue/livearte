@@ -41,13 +41,32 @@ export function costMillipence(model: string, usage: Usage, gbpPerUsd: number): 
   return Math.ceil(usd * gbpPerUsd * 100 * 1000);
 }
 
-export type BudgetDecision = { ok: true } | { ok: false; scope: "agent_daily" | "global_monthly"; spentPence: number; capPence: number };
+export type BudgetScope = "agent_daily" | "global_monthly" | "revenue_funded" | "project";
+export type BudgetDecision = { ok: true } | { ok: false; scope: BudgetScope; spentPence: number; capPence: number };
+
+/**
+ * AI is paid for by customers, never by the owner: all AI spend ever may not exceed a share
+ * of the customer money that has actually cleared, plus an owner-set seed (default £0).
+ */
+export function fundedAiCapPence(clearedRevenuePence: number, shareBp: number, seedPence: number): number {
+  return Math.floor((Math.max(0, clearedRevenuePence) * shareBp) / 10_000) + Math.max(0, seedPence);
+}
+
+/** A project's own AI allowance: a share of its cleared deposit and payments, up to a fixed ceiling. */
+export function projectAiCapPence(projectPaidPence: number, shareBp: number, ceilingPence: number): number {
+  return Math.min(ceilingPence, Math.floor((Math.max(0, projectPaidPence) * shareBp) / 10_000));
+}
 
 export function evaluateBudget(input: {
   agentSpentTodayMillipence: number;
   agentDailyCapPence: number;
   globalSpentMonthMillipence: number;
   globalMonthlyCapPence: number;
+  /** All AI spend ever, against what customers have paid. */
+  allTimeSpentMillipence: number;
+  fundedCapPence: number;
+  /** Present when the run is for a specific project. */
+  project?: { spentMillipence: number; capPence: number };
 }): BudgetDecision {
   const agentPence = input.agentSpentTodayMillipence / 1000;
   if (agentPence >= input.agentDailyCapPence) {
@@ -56,6 +75,16 @@ export function evaluateBudget(input: {
   const globalPence = input.globalSpentMonthMillipence / 1000;
   if (globalPence >= input.globalMonthlyCapPence) {
     return { ok: false, scope: "global_monthly", spentPence: globalPence, capPence: input.globalMonthlyCapPence };
+  }
+  const allTimePence = input.allTimeSpentMillipence / 1000;
+  if (allTimePence >= input.fundedCapPence) {
+    return { ok: false, scope: "revenue_funded", spentPence: allTimePence, capPence: input.fundedCapPence };
+  }
+  if (input.project) {
+    const projectPence = input.project.spentMillipence / 1000;
+    if (projectPence >= input.project.capPence) {
+      return { ok: false, scope: "project", spentPence: projectPence, capPence: input.project.capPence };
+    }
   }
   return { ok: true };
 }
