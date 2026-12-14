@@ -10,7 +10,8 @@ import { startDispatcher, type TaskHandler } from "./dispatcher";
 import { pipelineHandlers, productionDeps } from "./pipeline";
 import { outboxHandlers, productionChannels } from "./messaging";
 import { aftercareHandlers, productionAftercare, runAftercareSweep } from "./aftercare";
-import { outreachHandlers, productionOutreach, runDiscovery, runInboxPoll, runOutreachPlan, runOutreachWindow } from "./outreach";
+import { outreachHandlers, productionOutreach, runDiscovery, runInboxPoll, runOutreachPlan, runOutreachWindow, runReplyWindow } from "./outreach";
+import { productionReports, runDailyReport, runStripeReconciliation, runWeeklyInsights } from "./reports";
 
 const env = loadEnv(
   baseEnvSchema.extend({
@@ -18,6 +19,8 @@ const env = loadEnv(
     /** The api service's public address: quote emails link to the portal there. */
     PUBLIC_PORTAL_URL: z.string().url().optional(),
     PUBLIC_CONTACT_EMAIL: z.string().email().default("livearte.net@gmail.com"),
+    /** The dashboard's address, linked from the morning report. */
+    PUBLIC_DASHBOARD_URL: z.string().url().optional(),
   }),
 );
 const version = process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? "dev";
@@ -110,6 +113,16 @@ await boss.work("outreach.inbox", async () => {
   const r = await runInboxPoll(db, outreach);
   if (r.read) log.info(r, "outreach inbox");
 });
+await boss.work("outreach.replies", async () => {
+  const r = await runReplyWindow(db, outreach);
+  if (r.sent || r.failed || r.stopped) log.info(r, "answers to prospects");
+});
+
+// M7: the morning report, weekly insights and the nightly Stripe comparison.
+const reports = productionReports(env.PUBLIC_DASHBOARD_URL);
+await boss.work("report.daily", async () => log.info(await runDailyReport(db, reports), "daily report"));
+await boss.work("report.weekly", async () => log.info(await runWeeklyInsights(db, reports), "weekly insights"));
+await boss.work("report.reconcile", async () => log.info(await runStripeReconciliation(db, reports), "stripe reconciliation"));
 
 const dispatcher = startDispatcher(db, workerId, TASK_HANDLERS, (err) => {
   captureError(err);

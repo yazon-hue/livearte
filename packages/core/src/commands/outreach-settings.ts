@@ -1,5 +1,6 @@
 import { schema, type Executor } from "@livearte/db";
 import { audit } from "../ops/audit";
+import { assertOwner } from "../ops/roles";
 
 export type OutreachMode = "off" | "shadow" | "live";
 
@@ -28,6 +29,8 @@ export interface OutreachSettings {
   minScoreLetter: number;
   /** First-contact drafts per day (each costs a little AI from the selling pot). */
   draftsPerDay: number;
+  /** review: the agent's answers to replies wait for the owner's OK. auto: they're sent. */
+  replyMode: "review" | "auto";
   /** The ICO data protection fee registration number. Live sending needs it. */
   icoRegistration: string | null;
   area: { label: string; lat: number; lng: number; radiusKm: number };
@@ -46,6 +49,7 @@ export const DEFAULT_OUTREACH: OutreachSettings = {
   minScoreEmail: 50,
   minScoreLetter: 70,
   draftsPerDay: 10,
+  replyMode: "review",
   icoRegistration: null,
   area: { label: "Bournemouth and 30 miles around", lat: 50.7192, lng: -1.8808, radiusKm: 48 },
   sectors: [
@@ -73,6 +77,7 @@ const KEYS: Record<keyof OutreachSettings, string> = {
   minScoreEmail: "min_score_email",
   minScoreLetter: "min_score_letter",
   draftsPerDay: "drafts_per_day",
+  replyMode: "reply_mode",
   icoRegistration: "ico_registration",
   area: "target_area",
   sectors: "target_sectors",
@@ -91,6 +96,7 @@ export async function loadOutreachSettings(db: Executor): Promise<OutreachSettin
   if (mode === "off" || mode === "shadow" || mode === "live") out.mode = mode;
   const ws = byKey.get(KEYS.warmupStart);
   if (typeof ws === "string" && !Number.isNaN(Date.parse(ws))) out.warmupStart = new Date(ws);
+  if (byKey.get(KEYS.replyMode) === "auto") out.replyMode = "auto";
   const ico = byKey.get(KEYS.icoRegistration);
   if (typeof ico === "string" && ico.trim()) out.icoRegistration = ico.trim();
   const area = byKey.get(KEYS.area) as OutreachSettings["area"] | undefined;
@@ -110,6 +116,7 @@ export async function writeOutreachSetting<K extends Exclude<keyof OutreachSetti
   value: OutreachSettings[K],
   actor: string,
 ): Promise<void> {
+  assertOwner(actor, "change outreach settings");
   await saveSetting(db, KEYS[key], value as unknown);
   await audit(db, { actor, action: "settings.outreach", data: { key: KEYS[key], value } });
 }

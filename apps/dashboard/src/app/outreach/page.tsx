@@ -14,6 +14,8 @@ import {
   UNNAMED_LISTING,
 } from "@livearte/core";
 import { getDb } from "../../lib/db";
+import { ownerActor } from "../../lib/auth";
+import { Nav } from "../../components/Nav";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +26,7 @@ const ACTOR = "owner:dashboard";
 /** Your switch. Live sending only starts once the shadow period has shown the drafts are good. */
 async function changeMode(formData: FormData) {
   "use server";
+  await ownerActor();
   const mode = String(formData.get("mode"));
   if (mode !== "off" && mode !== "shadow" && mode !== "live") return;
   try {
@@ -37,6 +40,7 @@ async function changeMode(formData: FormData) {
 
 async function review(formData: FormData) {
   "use server";
+  await ownerActor();
   const verdict = formData.get("verdict") === "good" ? "good" : "bad";
   const note = String(formData.get("note") ?? "").trim() || undefined;
   await reviewShadowDraft(getDb(), String(formData.get("id")), verdict, note, ACTOR);
@@ -45,6 +49,7 @@ async function review(formData: FormData) {
 
 async function saveSettings(formData: FormData) {
   "use server";
+  await ownerActor();
   const db = getDb();
   const ico = String(formData.get("ico") ?? "").trim();
   if (ico && !/^[A-Z]{1,2}\d{6,8}$|^\d{8}$/i.test(ico)) redirect("/outreach?error=That+doesn't+look+like+an+ICO+registration+number+(for+example+ZB123456)");
@@ -59,6 +64,7 @@ async function saveSettings(formData: FormData) {
 /** Someone asked you directly (phone, in person) not to be contacted. */
 async function manualOptOut(formData: FormData) {
   "use server";
+  await ownerActor();
   const value = String(formData.get("value") ?? "").trim();
   if (!value) return;
   const type = value.includes("@") ? "email" : "domain";
@@ -83,6 +89,7 @@ const STAGES: [string, string][] = [
 ];
 
 export default async function OutreachPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  await ownerActor();
   const { error } = await searchParams;
   const db = getDb();
   const [{ settings, shadow, replies }, readiness, counts, pot, allowance] = await Promise.all([
@@ -95,6 +102,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
 
   return (
     <main>
+      <Nav current="/outreach" />
       <header>
         <p className="eyebrow">
           <a href="/">Livearte</a> · Outreach

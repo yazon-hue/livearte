@@ -62,6 +62,8 @@ export const accounts = pgTable(
     leadReasons: jsonb("lead_reasons"),
     researchedAt: timestamp("researched_at", { withTimezone: true }),
     lastContactedAt: timestamp("last_contacted_at", { withTimezone: true }),
+    /** Who answers this prospect's emails: the Sales agent, or the owner once it's handed over. */
+    threadOwner: text("thread_owner").notNull().default("agent"),
     kind: text("kind").notNull().default("prospect"),
     prospectStatus: text("prospect_status").notNull().default("discovered"),
     statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
@@ -79,6 +81,7 @@ export const accounts = pgTable(
     check("accounts_lead_channel_ck", sql`${t.leadChannel} is null or ${t.leadChannel} in ('email','letter','none')`),
     check("accounts_lead_score_ck", sql`${t.leadScore} is null or ${t.leadScore} between 0 and 100`),
     index("accounts_prospect_idx").on(t.kind, t.prospectStatus),
+    check("accounts_thread_owner_ck", sql`${t.threadOwner} in ('agent','owner')`),
   ],
 );
 
@@ -879,3 +882,151 @@ export const apiCalls = pgTable(
   },
   (t) => [index("api_calls_provider_at_idx").on(t.provider, t.sku, t.at)],
 );
+
+/**
+ * Answers to prospects who replied. Written by the Sales agent (checked by code like any outreach)
+ * or by the owner from the dashboard. In review mode the agent's drafts wait for the owner.
+ */
+export const outreachReplies = pgTable(
+  "outreach_replies",
+  {
+    id: id(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    /** The message being answered. One answer per inbound message. */
+    inboundId: uuid("inbound_id")
+      .notNull()
+      .references(() => inboundMessages.id, { onDelete: "cascade" }),
+    author: text("author").notNull(),
+    /** draft (waiting for the owner), queued, sending, sent, failed, discarded, blocked or handed_off. */
+    status: text("status").notNull(),
+    toEmail: text("to_email").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    claimsUsed: jsonb("claims_used").notNull().default([]),
+    /** A package the agent offered to quote, sent only when the owner approves (review) or on send (auto). */
+    quotePackage: text("quote_package"),
+    quoteId: uuid("quote_id"),
+    /** Their first name if they signed their email, for the quote's greeting. */
+    contactName: text("contact_name"),
+    handoffReason: text("handoff_reason"),
+    error: text("error"),
+    sendAfter: timestamp("send_after", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    providerRef: text("provider_ref"),
+    decidedBy: text("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("outreach_replies_inbound_uq").on(t.inboundId),
+    uniqueIndex("outreach_replies_provider_ref_uq").on(t.providerRef),
+    index("outreach_replies_due_idx").on(t.status, t.sendAfter),
+    index("outreach_replies_account_idx").on(t.accountId),
+    check("outreach_replies_author_ck", sql`${t.author} in ('agent','owner')`),
+    check("outreach_replies_status_ck", sql`${t.status} in ('draft','queued','sending','sent','failed','discarded','blocked','handed_off')`),
+    check("outreach_replies_body_ck", sql`length(${t.body}) between 1 and 6000`),
+  ],
+);
+
+/* ───────────────────────────── Owner sign-in (M7) ───────────────────────────── */
+
+/** The owner's passkeys (WebAuthn). Only the public key is stored. */
+export const ownerCredentials = pgTable("owner_credentials", {
+  /** The credential id, base64url. */
+  id: text("id").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  counter: bigint("counter", { mode: "number" }).notNull().default(0),
+  transports: jsonb("transports").notNull().default([]),
+  deviceName: text("device_name").notNull(),
+  createdAt: createdAt(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+});
+
+/** Signed-in browsers. Only a SHA-256 of the cookie is stored. */
+export const ownerSessions = pgTable(
+  "owner_sessions",
+  {
+    id: id(),
+    tokenHash: text("token_hash").notNull(),
+    role: text("role").notNull().default("owner"),
+    method: text("method").notNull(),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("owner_sessions_token_uq").on(t.tokenHash),
+    check("owner_sessions_role_ck", sql`${t.role} in ('owner')`),
+    check("owner_sessions_method_ck", sql`${t.method} in ('passkey','email_link')`),
+  ],
+);
+
+/** One-use secrets: emailed sign-in links and WebAuthn challenges. Stored hashed, short-lived. */
+export const ownerAuthTokens = pgTable(
+  "owner_auth_tokens",
+  {
+    id: id(),
+    purpose: text("purpose").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("owner_auth_tokens_hash_uq").on(t.tokenHash),
+    index("owner_auth_tokens_purpose_idx").on(t.purpose, t.createdAt),
+    check("owner_auth_tokens_purpose_ck", sql`${t.purpose} in ('email_link','passkey_sign_in','passkey_register')`),
+  ],
+);
+
+/* ───────────────────────────── Reporting (M7) ───────────────────────────── */
+
+/** Running costs the system can't see (hosting, mailbox, domains), entered by the owner. */
+export const runningCosts = pgTable(
+  "running_costs",
+  {
+    id: id(),
+    label: text("label").notNull(),
+    category: text("category").notNull(),
+    monthlyPence: integer("monthly_pence").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("running_costs_category_ck", sql`${t.category} in ('infrastructure','email','apis','software','other')`),
+    check("running_costs_amount_ck", sql`${t.monthlyPence} between 0 and 1000000`),
+  ],
+);
+
+/** The daily report and the weekly insights, kept for the Reports page. */
+export const reports = pgTable(
+  "reports",
+  {
+    id: id(),
+    kind: text("kind").notNull(),
+    periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+    periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+    data: jsonb("data").notNull(),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("reports_kind_period_uq").on(t.kind, t.periodStart), check("reports_kind_ck", sql`${t.kind} in ('daily','weekly')`)],
+);
+
+/** Nightly comparison of our payment records with Stripe's. */
+export const reconciliations = pgTable("reconciliations", {
+  id: id(),
+  periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+  periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+  status: text("status").notNull(),
+  stripeTotalPence: integer("stripe_total_pence").notNull(),
+  recordedTotalPence: integer("recorded_total_pence").notNull(),
+  mismatches: jsonb("mismatches").notNull().default([]),
+  createdAt: createdAt(),
+}, (t) => [check("reconciliations_status_ck", sql`${t.status} in ('ok','mismatch')`)]);

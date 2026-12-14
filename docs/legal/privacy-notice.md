@@ -45,7 +45,7 @@ We only email limited companies and LLPs, and only at an address on their own we
 
 ## How we use AI
 
-We use AI tools to help write and design websites, to check them, to answer help requests about your live site, and to help draft our first message to businesses we contact and sort the replies. What you give us for your website, including photos, is processed by Anthropic's Claude service for this purpose, under Anthropic's commercial terms, which don't allow it to train its models on our data. A person at Livearte oversees every project. We don't make decisions about you based only on automated processing that have legal or similarly significant effects. Every quote over £1,000 is decided by a person.
+We use AI tools to help write and design websites, to check them, to answer help requests about your live site, to help draft our first message to businesses we contact, and to sort and answer replies on our behalf. Answers are written only from our approved facts and price list, checked by our own software, and never pretend to come from a person; if you ask whether you're talking to a person, or want to speak to one, Vincent answers you himself. What you give us for your website, including photos, is processed by Anthropic's Claude service for this purpose, under Anthropic's commercial terms, which don't allow it to train its models on our data. A person at Livearte oversees every project. We don't make decisions about you based only on automated processing that have legal or similarly significant effects. Every quote over £1,000 is decided by a person.
 
 ## Who we share it with
 

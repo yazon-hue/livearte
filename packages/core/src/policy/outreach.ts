@@ -173,6 +173,10 @@ export interface DraftFacts {
   claims: { id: string; text: string }[];
   businessName: string | null;
   theirDomain: string | null;
+  /** For a reply: what they wrote, so numbers they gave can be repeated back. */
+  theirMessage?: string;
+  /** For a reply: their address, which may be mentioned. */
+  theirEmail?: string;
 }
 
 export interface Draft {
@@ -214,21 +218,23 @@ function words(text: string): number {
  * address allowed is their own, and there are no promises, discounts, reviews or fake familiarity.
  * Text injected into a prospect's website can't get an offer, link or address past these rules.
  */
-export function checkDraft(d: Draft, f: DraftFacts, o: { channel: "email" | "letter"; step: number; extraBannedPhrases?: string[] }): string[] {
+export function checkDraft(d: Draft, f: DraftFacts, o: { channel: "email" | "letter" | "reply"; step: number; extraBannedPhrases?: string[] }): string[] {
+  const reply = o.channel === "reply";
   const problems: string[] = [];
   const findingKeys = new Set(f.findings.map((x) => x.key));
   const claimIds = new Set(f.claims.map((x) => x.id));
   for (const k of d.factsUsed) if (!findingKeys.has(k)) problems.push(`cites an audit fact that doesn't exist: ${k}`);
   for (const k of d.claimsUsed) if (!claimIds.has(k)) problems.push(`cites a claim that isn't approved: ${k}`);
-  if (o.step === 0 && d.factsUsed.length === 0) problems.push("doesn't use anything from their own audit (not personalised)");
+  if (!reply && o.step === 0 && d.factsUsed.length === 0) problems.push("doesn't use anything from their own audit (not personalised)");
 
   const text = `${d.subject ?? ""}\n${d.body}`;
-  const allowedText = [...f.findings.map((x) => x.detail), ...f.claims.map((x) => x.text), f.businessName ?? "", f.theirDomain ?? ""].join("\n");
+  const allowedText = [...f.findings.map((x) => x.detail), ...f.claims.map((x) => x.text), f.businessName ?? "", f.theirDomain ?? "", f.theirMessage ?? ""].join("\n");
   const allowedNumbers = numbersIn(allowedText);
   for (const n of numbersIn(text)) if (!allowedNumbers.has(n)) problems.push(`states a number that isn't in our facts: ${n}`);
 
   const theirs = f.theirDomain ? normaliseDomain(f.theirDomain) : null;
-  for (const m of text.matchAll(EMAILISH)) problems.push(`contains an email address: ${m[0]}`);
+  const theirEmail = f.theirEmail?.toLowerCase();
+  for (const m of text.matchAll(EMAILISH)) if (m[0].toLowerCase() !== theirEmail) problems.push(`contains an email address: ${m[0]}`);
   const withoutEmails = text.replace(EMAILISH, " ");
   for (const m of withoutEmails.matchAll(URLISH)) {
     if (!theirs || normaliseDomain(m[0]) !== theirs) problems.push(`contains a web address other than theirs: ${m[0]}`);
@@ -238,16 +244,18 @@ export function checkDraft(d: Draft, f: DraftFacts, o: { channel: "email" | "let
     .replace(/\bfeel free\b/gi, "")
     .replace(/\bfree to\b/gi, "")
     .replace(/\b(all the best|best wishes|best regards|kind regards)\b/gi, "");
-  for (const [re, why] of BANNED) if (re.test(scrubbed)) problems.push(why);
+  // A real reply may say "Re:" and "thanks for your email": there was earlier contact.
+  const rules = reply ? BANNED.filter(([, why]) => why !== "fakes a reply or forward" && why !== "pretends there was earlier contact") : BANNED;
+  for (const [re, why] of rules) if (re.test(scrubbed)) problems.push(why);
   for (const phrase of o.extraBannedPhrases ?? []) {
     if (phrase && new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text)) problems.push(`uses a banned word: ${phrase}`);
   }
   if (/\b(vincent|livearte)\b[\s,.!]*$/i.test(d.body.trim())) problems.push("signs off itself (the signature is added automatically)");
 
   const n = words(d.body);
-  const [min, max] = o.channel === "letter" ? [80, 300] : o.step === 0 ? [50, 170] : [20, 110];
+  const [min, max] = o.channel === "letter" ? [80, 300] : reply ? [15, 220] : o.step === 0 ? [50, 170] : [20, 110];
   if (n < min || n > max) problems.push(`is ${n} words; it should be ${min}–${max}`);
-  if (o.channel === "email") {
+  if (o.channel !== "letter") {
     const s = (d.subject ?? "").trim();
     if (!s) problems.push("has no subject");
     else {
@@ -257,4 +265,34 @@ export function checkDraft(d: Draft, f: DraftFacts, o: { channel: "email" | "let
     }
   }
   return [...new Set(problems)];
+}
+
+/* ───────────────────────────── Answering replies ───────────────────────────── */
+
+/** The most answers the agent gives in one conversation before the owner takes it over. */
+export const MAX_AGENT_REPLIES = 4;
+
+const HANDOFF: [RegExp, string][] = [
+  [/\b(are you (a |an )?(real|human|person|bot|robot|ai|machine)|is this (a |an )?(bot|robot|ai|automated|real person)|real person|human being|chat ?gpt|automated (email|message|reply)|written by (a |an )?(ai|bot|computer)|artificial intelligence)\b|\b(a|an) (bot|robot)\b|\bai\b/i, "asked whether they're talking to a person"],
+  [/\b(solicitor|lawyer|legal action|court|sue|gdpr|data protection|ico\b|information commissioner|trading standards|harass|report you|spam)\b/i, "mentions a legal or data protection matter"],
+  [/\b(complain|complaint|unacceptable|disgusting|rude|angry|furious|how dare|stop pestering|leave me alone)\b/i, "sounds unhappy or wants to complain"],
+  [/\b(call me|ring me|phone me|give me a (call|ring)|my (number|mobile) is|meet (up|in person)|pop (in|round|over)|come (in|round|over)|visit (us|me|the shop)|face to face)\b/i, "wants a call or a meeting"],
+  [/\b(refund|invoice|paid|payment|bank|contract|terms and conditions)\b/i, "talks about money already paid or a contract"],
+];
+
+/**
+ * Whether the owner must take this conversation over instead of the agent, and why. Code decides,
+ * before the model sees anything: the agent never answers "are you a person?", never handles a
+ * complaint or a legal matter, and stops after a few answers so a long conversation reaches a human.
+ */
+export function replyHandoffReason(theirText: string, agentRepliesSoFar: number): string | null {
+  if (agentRepliesSoFar >= MAX_AGENT_REPLIES) return `the agent has already answered ${agentRepliesSoFar} times`;
+  for (const [re, why] of HANDOFF) if (re.test(theirText)) return why;
+  return null;
+}
+
+/** The subject for a reply in the same thread. */
+export function replySubject(theirSubject: string | null): string {
+  const s = (theirSubject ?? "").replace(/^(\s*(re|fwd?|fw)\s*:\s*)+/i, "").trim();
+  return `Re: ${s || "your website"}`.slice(0, 70);
 }

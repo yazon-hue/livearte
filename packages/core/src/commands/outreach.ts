@@ -11,16 +11,19 @@ import { PolicyError } from "../errors";
 import { BUSINESS, LIA_VERSION } from "../legal";
 import { PROSPECT, type ProspectStatus } from "../machines";
 import { audit } from "../ops/audit";
+import { assertOwner } from "../ops/roles";
 import { raiseEscalation } from "../ops/escalations";
 import { enqueueOutbox } from "../ops/outbox";
 import { enqueueTask } from "../ops/tasks";
 import { emailDomain, normaliseEmail } from "../policy/normalise";
+import { ukDayStart } from "../policy/schedule";
 import { bounceRateTooHigh, dailySendCap, outreachEligibility, type Draft, type Finding } from "../policy/outreach";
 import { salesPot } from "../ops/agents";
 import { suppress, isSuppressed } from "./suppression";
 import { TASK_TYPES } from "./delivery";
 import { listPriceBook } from "./sales";
 import { latestAudit, UNNAMED_LISTING } from "./prospecting";
+import { routeReply } from "./replies";
 import { loadOutreachSettings, saveSetting, OUTREACH_KEYS, type OutreachMode, type OutreachSettings } from "./outreach-settings";
 
 export type OutreachMessage = typeof schema.outreachMessages.$inferSelect;
@@ -37,7 +40,7 @@ export const SHADOW_MIN_GOOD_BP = 9_000;
 /** No more contact once someone has answered, opted out, bounced or become a customer. */
 const FINISHED: ProspectStatus[] = ["replied", "interested", "converted", "closed_not_interested", "opted_out", "bounced", "closed_no_reply", "disqualified"];
 
-async function moveProspect(db: Executor, accountId: string, to: ProspectStatus, actor: string, now = new Date()): Promise<boolean> {
+export async function moveProspect(db: Executor, accountId: string, to: ProspectStatus, actor: string, now = new Date()): Promise<boolean> {
   const [acc] = await db.select().from(schema.accounts).where(eq(schema.accounts.id, accountId)).for("update");
   if (!acc) return false;
   const allowed = (PROSPECT as Record<string, readonly string[]>)[acc.prospectStatus] ?? [];
@@ -215,6 +218,7 @@ export async function saveOutreachDraft(
 
 /** The owner's verdict on a shadow draft. These verdicts decide whether live sending may start. */
 export async function reviewShadowDraft(db: Executor, id: string, verdict: "good" | "bad", note: string | undefined, actor: string): Promise<void> {
+  assertOwner(actor, "review drafts");
   const [m] = await db
     .update(schema.outreachMessages)
     .set({ review: verdict, reviewNote: note?.slice(0, 1000) ?? null, reviewedAt: new Date(), updatedAt: new Date() })
@@ -308,6 +312,7 @@ export async function outreachReadiness(db: Executor, now = new Date()): Promise
  * always allowed. The first switch to live starts the mailbox warm-up.
  */
 export async function setOutreachMode(db: Executor, mode: OutreachMode, actor: string, now = new Date()): Promise<void> {
+  assertOwner(actor, "switch outreach on or off");
   if (mode === "live") {
     const r = await outreachReadiness(db, now);
     if (!r.ready) throw new PolicyError("NOT_ALLOWED", `Not ready for live sending: ${r.checks.filter((c) => !c.ok).map((c) => c.label).join("; ")}`);
@@ -324,17 +329,6 @@ export async function setOutreachMode(db: Executor, mode: OutreachMode, actor: s
 }
 
 /* ───────────────────────────── Sending ───────────────────────────── */
-
-function ukDayStart(now: Date): Date {
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  // Midnight UK time: try both offsets and keep the one that is the same UK date.
-  for (const offset of ["+00:00", "+01:00"]) {
-    const d = new Date(`${day}T00:00:00${offset}`);
-    const back = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(d);
-    if (back === "00") return d;
-  }
-  return new Date(`${day}T00:00:00Z`);
-}
 
 async function countSent(db: Executor, channel: "email" | "letter", since: Date): Promise<number> {
   const [row] = await db
@@ -524,6 +518,24 @@ export function outreachEmailText(m: Pick<OutreachMessage, "id" | "body">, porta
   ].join("\n");
 }
 
+/** An answer to someone who replied: the signature and a short footer, with the same way to opt out. */
+export function replyEmailText(body: string, portalUrl: string, optOutMessageId: string | null): string {
+  const base = portalUrl.replace(/\/$/, "");
+  return [
+    body.trim(),
+    "",
+    BUSINESS.owner,
+    BUSINESS.tradingName,
+    "",
+    "--",
+    `${BUSINESS.tradingName} is the trading name of ${BUSINESS.owner}, ${BUSINESS.address}.`,
+    optOutMessageId
+      ? `If you'd rather not hear from me, reply "stop" or use this link: ${base}/u/${optOutMessageId}`
+      : `If you'd rather not hear from me, reply "stop".`,
+    `How I handle your details: ${base}/privacy`,
+  ].join("\n");
+}
+
 const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** A letter as HTML for printing on A4. The top of page one is left clear for the printer's address panel. */
@@ -637,6 +649,11 @@ export async function recordInbound(db: Executor, e: InboundEmail): Promise<type
   const refs = [e.inReplyTo, ...e.references].filter(Boolean) as string[];
   let outreach: OutreachMessage | undefined;
   if (refs.length) [outreach] = await db.select().from(schema.outreachMessages).where(inArray(schema.outreachMessages.providerRef, refs)).limit(1);
+  let repliedAccount: string | null = null;
+  if (!outreach && refs.length) {
+    const [ours] = await db.select({ accountId: schema.outreachReplies.accountId }).from(schema.outreachReplies).where(inArray(schema.outreachReplies.providerRef, refs)).limit(1);
+    repliedAccount = ours?.accountId ?? null;
+  }
   if (!outreach && e.failedRecipient) {
     [outreach] = await db
       .select()
@@ -645,7 +662,7 @@ export async function recordInbound(db: Executor, e: InboundEmail): Promise<type
       .orderBy(desc(schema.outreachMessages.sentAt))
       .limit(1);
   }
-  let accountId = outreach?.accountId ?? null;
+  let accountId = outreach?.accountId ?? repliedAccount;
   if (!accountId) {
     const d = emailDomain(e.from);
     if (d) {
@@ -671,8 +688,8 @@ export async function recordInbound(db: Executor, e: InboundEmail): Promise<type
 
 /**
  * Act on a reply. Bounces and opt-outs suppress the address for good; "not interested" is
- * respected the same way. Interest and questions stop the sequence and go to the owner, who
- * answers personally. Everything else is shown to the owner too.
+ * respected the same way. Interest and questions stop the sequence and are answered by the Sales
+ * agent, unless code hands the conversation to the owner (see routeReply).
  */
 export async function applyReply(db: Executor, inboundId: string, cls: ReplyClass, summary: string | null, now = new Date()): Promise<void> {
   const [msg] = await db
@@ -707,18 +724,18 @@ export async function applyReply(db: Executor, inboundId: string, cls: ReplyClas
     await moveProspect(db, accountId, cls === "opt_out" ? "opted_out" : "closed_not_interested", actor, now);
     return;
   }
-  // A real conversation: stop the sequence and hand it to the owner.
+  // A real conversation: stop the sequence, then the agent answers (or the owner, if code says so).
   await db
     .update(schema.outreachMessages)
     .set({ status: "cancelled", error: "They replied", updatedAt: now })
     .where(and(eq(schema.outreachMessages.accountId, accountId), eq(schema.outreachMessages.status, "queued")));
   await moveProspect(db, accountId, "replied", actor, now);
-  if (cls === "interested") await moveProspect(db, accountId, "interested", actor, now);
-  const [acc] = await db.select({ name: schema.accounts.name }).from(schema.accounts).where(eq(schema.accounts.id, accountId));
-  const what = cls === "interested" ? "is interested" : cls === "question" ? "asked a question" : "replied";
-  const text = `${acc?.name ?? msg.fromEmail} ${what}${summary ? `: ${summary}` : ""}. Reply from the outreach mailbox; quote from the dashboard.`;
-  await raiseEscalation(db, { kind: "outreach_reply", summary: text, dedupeKey: `reply:${accountId}`, entityType: "account", entityId: accountId });
-  await enqueueOutbox(db, { kind: "notify.owner", idempotencyKey: `reply:${msg.id}`, payload: { message: text } });
+  if (cls === "interested") {
+    await moveProspect(db, accountId, "interested", actor, now);
+    const [acc] = await db.select({ name: schema.accounts.name }).from(schema.accounts).where(eq(schema.accounts.id, accountId));
+    await enqueueOutbox(db, { kind: "notify.owner", idempotencyKey: `interested:${msg.id}`, payload: { message: `${acc?.name ?? msg.fromEmail} is interested${summary ? `: ${summary}` : ""}.` } });
+  }
+  await routeReply(db, msg.id, now);
 }
 
 /** Inbound messages not yet acted on (the model is asked about the ones code can't classify). */

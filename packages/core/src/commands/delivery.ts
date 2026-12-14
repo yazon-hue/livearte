@@ -36,6 +36,7 @@ export const TASK_TYPES = {
   researchProspect: "bd.research",
   draftOutreach: "sales.draft",
   classifyReply: "sales.classify_reply",
+  answerReply: "sales.answer_reply",
 } as const;
 
 async function projectRow(db: Executor, projectId: string) {

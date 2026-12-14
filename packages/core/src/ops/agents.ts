@@ -209,6 +209,10 @@ export async function resumeAgent(db: Executor, agent: AgentName, actor: string)
     .set({ enabled: true, pausedReason: null, updatedAt: new Date() })
     .where(eq(schema.agentConfig.agent, agent));
   await audit(db, { actor, action: "agent.resumed", data: { agent } });
+  await db
+    .update(schema.escalations)
+    .set({ status: "resolved", resolvedAt: new Date() })
+    .where(and(eq(schema.escalations.dedupeKey, `agent_paused:${agent}`), eq(schema.escalations.status, "open")));
 }
 
 /** Record one model call or session, priced at today's rates. Returns its cost in millipence. */

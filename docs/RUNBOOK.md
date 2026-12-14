@@ -21,7 +21,7 @@ You need these accounts. Each step says exactly what to copy where.
      | `NODE_ENV` = `production` | ✓ | ✓ | ✓ |
      | `SENTRY_DSN` (step 3) | ✓ | ✓ | — |
      | `HEARTBEAT_URL_WORKER` (step 4) | — | ✓ | — |
-     | `DASHBOARD_USER` = `owner`, `DASHBOARD_PASSWORD` = 24+ random characters, stored in your password manager | — | — | ✓ |
+     | `DASHBOARD_ORIGIN` = `https://<dashboard-domain>`, `OWNER_EMAIL` = the address sign-in links go to, plus `GMAIL_USER` and `GMAIL_APP_PASSWORD` (as for the worker) to send them (M7, §13) | — | — | ✓ |
 
    - **Networking:** generate a public domain for `api` and for `dashboard`. The worker needs no public domain.
 3. **Sentry** (free). Create a Node.js project and copy its DSN into `SENTRY_DSN`.
@@ -202,7 +202,7 @@ Until each one is set, nothing pretends to work: a missing Porkbun key leaves th
 | as found | `bd.research` | Visits the homepage and contact page once (robots.txt respected), runs Google's PageSpeed test, looks up the company number on Companies House, scores 0–100 and decides: **email** (active Ltd/LLP/PLC with an address on their own domain), **letter** (everyone else with a postal address) or **none**. Plain code, no AI. | £0 |
 | 08:00 daily | `outreach.plan` | Asks the Sales agent for up to 10 drafts a day (best scores first), schedules follow-ups at +5 and +7 days, closes prospects after +10 days, and pauses selling if bounces pass 5%. | Sales agent, paid from the selling pot |
 | 09:30 and 13:30 weekdays | `outreach.send` | Live mode only: sends queued emails within the day's cap and posts letters within the monthly letter budget. Every message is re-checked against the opt-out list just before it goes. | Letters about £1 each, from the selling pot |
-| every 5 minutes | `outreach.inbox` | Reads the outreach mailbox: bounces and "stop" replies suppress at once; other replies are sorted by the Sales agent. Anything interested or a question comes to you on Telegram and the Approval Centre. **You reply yourself, from the mailbox.** | Small, from the selling pot |
+| every 5 minutes | `outreach.inbox` | Reads the outreach mailbox: bounces and "stop" replies suppress at once; other replies are sorted by the Sales agent. Anything interested or a question goes to the Sales agent to answer (M7, §13); anything only a person should answer comes to you. | Small, from the selling pot |
 
 **The Sales agent** writes as you, "Vincent", and never mentions AI (your decision, 14 Dec 2026). It sees only our fixed-wording audit findings and the approved claims, never the prospect's page text, so text planted on a website can't steer it. Code then checks every draft: no number, price, link or email address that isn't in our facts, no reviews, awards, discounts, "free", urgency, fake "Re:" or pretend earlier contact, the right length, and none of the banned words from the website standard. A failing draft gets one rewrite with the reasons; if that fails too, it's blocked and shown to you with why. Your signature, trading address, where we found them, the stop link and the privacy link are added by code.
 
@@ -231,9 +231,69 @@ Going live starts the mailbox warm-up: 5 emails a day in week 1, 10 in week 2, 1
 
 Until each one is set, nothing pretends to work: a missing key stops that step and raises one alert naming the variable, and the rest carries on.
 
-## 13. Known limits at this stage
+## 13. Dashboard, sign-in and reports (M7)
 
-- Until M7, the dashboard uses a single password (HTTP Basic over HTTPS). M7 replaces it with passkey sign-in.
+**Signing in.** The dashboard has one user: you. There are no passwords.
+- **Passkey** (Face ID, fingerprint or device PIN): the normal way in.
+- **Email link**: for a new device, or if you lose your passkey. The link goes only to `OWNER_EMAIL`, works once, lasts 15 minutes, and at most five can be sent an hour. It opens a page with a "Sign in" button, so a mail scanner opening the link can't use it up.
+
+First time: open the dashboard, choose **Email me a sign-in link**, open the link, then on **Sign-in** add a passkey for that device. Repeat on each device you use. A sign-in lasts 30 days. **Sign out everywhere** on the Sign-in page ends every session if a phone is lost.
+
+Every page and button re-checks the session against the database. If the database is down, nobody gets in. Passkeys are tied to the dashboard's domain: if `DASHBOARD_ORIGIN` changes, sign in with an email link and add the passkeys again.
+
+**What's where:**
+
+| Page | What it's for |
+|---|---|
+| Today | The last 24 hours, and at the top what needs you: quotes over £1,000, answers to check, outreach drafts, alerts. |
+| Money | Cash in, profit, balances still to come and care plans a month. Also refunds, disputes and held payments, AI cost by agent, and profit per project. Shows the result of the nightly Stripe check. |
+| Pipeline | Every business found, by stage. Reply and conversion rates by sector, by opening line and by channel, shown once 10 have been contacted. |
+| Projects | Each project's stage, QA result, payments and AI cost. On a project: **Hold for me**, **Resume** to a stage, **Re-run QA**, **Cancel**. Refunds are made in Stripe. |
+| Inbox | Conversations with prospects. Check, edit and send the agent's answers. Take a conversation over, write your own answer, or hand it back. |
+| Approvals | As before: quotes over £1,000 and alerts. Only you can approve. |
+| Agents | What each agent is doing, its spend today and this month, recent errors. **Pause**/**Restart** and its daily cap. |
+| Outreach | As in M6. |
+| Reports | Unit economics (cost per lead, per customer, average project, care plan retention), weekly insights and the morning reports. |
+| Settings | Price book (new quotes only), what the agents may say, running costs, how answers are sent, where to look for customers, the do-not-contact list. The £1,000 approval rule and the AI funding limits are shown but can't be changed here. |
+| System | Health of the database, queue and jobs. |
+
+Only you can change rules: prices, claims, agent switches and caps, outreach settings, and approving answers or quotes. This is enforced in the core code, not just the pages, so an agent can't do it even if a message tricks it into trying.
+
+**Answering replies (the agent answers; your decision, 14 Dec 2026).** When a prospect replies, code decides first who answers:
+- **You** if they ask whether they're talking to a person or a bot, mention a legal or data protection matter, complain, ask for a call or meeting, or talk about money already paid or a contract.
+- **You** once the agent has answered 4 times in one conversation.
+- **The Sales agent** otherwise.
+
+The agent answers as Vincent, using only the approved claims and the price book. It never says it's a person and never denies being AI, and it can hand the conversation to you itself. Its answer goes through the same checks as outreach: no number, price, link or address that isn't in our facts or their own message, no discounts or "free". An answer that breaks the rules twice is blocked and handed to you.
+
+Answers start in **"I check every answer first"** mode: each waits on the Inbox for **Send this** (you can edit it first) or **Don't send; I'll answer**. In **"Let the agent send answers"** mode (Settings) they go automatically, weekdays 08:00–18:00 UK, at least 15 minutes after their message. Everything is re-checked just before sending: opted out, suppressed, or taken over by you means it doesn't go.
+
+If the agent offered a package and they want it, the quote is sent once the answer goes, with the same £1,000 rule as every other quote. Your own answers go straight out, threaded under their email, with your signature and the opt-out footer.
+
+**Reports (to Telegram):**
+
+| When | Job | What |
+|---|---|---|
+| 07:30 daily | `report.daily` | Yesterday in numbers, what needs you, money this month. Sent once a day even if the job runs twice. |
+| 07:35 Mondays | `report.weekly` | Last week: best sectors, opening lines and channels, offers, cost per customer. Plain code, no AI. |
+| 03:00 daily | `report.reconcile` | Compares the last 7 days of Stripe payments with ours. Any payment missing on either side, a different amount or status: you get an alert and it shows on Money. |
+| every 5 minutes | `outreach.replies` | Sends answers that are due. |
+
+**To switch it on:**
+
+| What | Variables | Service |
+|---|---|---|
+| Dashboard address (passkeys are bound to it) | `DASHBOARD_ORIGIN` = `https://<dashboard-domain>` | dashboard |
+| Where sign-in links go | `OWNER_EMAIL` | dashboard |
+| Sending sign-in links (the same Gmail app password as M4) | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | dashboard |
+| Links in the Telegram reports | `PUBLIC_DASHBOARD_URL` = the same address | worker |
+| Stripe check (already set for M4) | `STRIPE_SECRET_KEY` | worker |
+
+Remove `DASHBOARD_USER` and `DASHBOARD_PASSWORD` from the dashboard service: they're no longer used. Add your running costs (Railway, Workspace, domains, the ICO fee as £4.33 a month) in Settings so profit is real.
+
+## 14. Known limits at this stage
+
+- Passkey sign-in has been tested in code (challenges, sessions, expiry, limits) but not yet with a real phone against the deployed domain. The first sign-in on Railway is the proof; the email link always works as a fallback.
 - QA runs inside the worker. A separate QA runner service is only worth adding if builds queue behind QA.
 - Page speed (P5) is measured in the lab on a throttled phone. Responsiveness to taps (INP) needs real visitors, so it's measured after launch.
 - The Builder now receives the customer's photos and logo. A photo-led brief with no usable photos still stops before any money is spent.
@@ -242,7 +302,9 @@ Until each one is set, nothing pretends to work: a missing key stops that step a
 - The care plan's "30 minutes of changes a month" is enforced as two change requests a month; there's no time tracking.
 - A help request outside the portal (a reply to an email) still lands in your Gmail rather than becoming a ticket, until the CRM agent reads email.
 - **Outreach (M6)** hasn't run against Google, Companies House, Stannp or a real mailbox: it's tested locally with stand-ins for all of them. Shadow mode is the first real test.
-- Replies to outreach are sorted and you're told, but nothing answers them: you reply yourself from the outreach mailbox, and log a lead with the manual lead form when someone is interested.
+- The agent's answers to prospects have been tested with a scripted model, not yet with real replies. Keep "I check every answer first" on until you've seen enough real ones.
+- The Stripe check compares the last 7 days each night; older differences aren't looked for again.
+- "Edit the brief" and "reassign to another agent" aren't dashboard actions: hold the project and resume it at the right stage instead.
 - We keep the website address from Google Maps listings to avoid contacting a business twice. Google's terms allow keeping only the listing id indefinitely; the website is the business's own public address, but a strict reading could object, so ask your solicitor when they review the legitimate interests assessment.
 - Letters aren't screened against the Mailing Preference Service. MPS covers consumers rather than businesses, so this is probably fine for trades and shops, but it isn't checked.
 - Stannp's clear zone (the 62 mm left blank at the top of the letter for their address) and its per-letter price came from their documentation and haven't been checked with a real letter. Each letter's cost is read back from Stannp, and anything over £1.50 raises an alert.

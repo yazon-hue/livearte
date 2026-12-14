@@ -35,6 +35,7 @@ Less intrusive alternatives were considered. Advertising reaches businesses that
 - What a message may say is limited by code: it can only state facts from our own audit and approved claims, with no invented numbers, reviews, discounts, "free" offers, urgency or pretended earlier contact.
 - Sending volumes are small: at most 25 emails a day once the mailbox has warmed up, and fewer at first. Sending stops on its own if more than 5% bounce.
 - Before live sending, two weeks of drafts are reviewed by the owner and nothing is sent.
+- When someone replies, an AI assistant drafts the answer on the owner's behalf, from the same approved facts and price list, and the same code checks apply. It never claims to be a person. Anyone who asks whether they're talking to a person, complains, raises a legal or data matter, or wants a call is answered by the owner. Until the owner switches it on, every answer is checked by the owner before it's sent.
 - The privacy notice explains all of this, including where the data came from (Article 14).
 
 **Conclusion:** with these safeguards, Livearte's interest in finding customers isn't overridden by the businesses' interests, rights and freedoms. The processing can go ahead on legitimate interests.
@@ -49,4 +50,4 @@ Review this assessment:
 
 | Date | Change |
 |---|---|
-| 14 Dec 2026 | First version, for M6 prospecting |
+| 14 Dec 2026 | First version, for M6 prospecting. Amended the same day, before anyone was contacted, to cover replies answered by an assistant (M7) |

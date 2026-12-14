@@ -213,3 +213,36 @@ export function subscriptionEventFrom(event: Stripe.Event): SubscriptionEvent | 
       return null;
   }
 }
+
+/** A payment as Stripe records it, for the nightly comparison with our records. */
+export interface StripeLedgerItem {
+  ref: string;
+  amountPence: number;
+  status: "succeeded" | "refunded" | "disputed";
+  createdAt: Date;
+}
+
+/**
+ * Read Stripe's side for a window: card payments from our Checkout (by PaymentIntent, as our
+ * webhooks record them) and paid care-plan invoices. Read-only; needs only the secret key.
+ */
+export function stripeLedger(client: () => Stripe = stripe) {
+  return {
+    async list(window: { from: Date; to: Date }): Promise<StripeLedgerItem[]> {
+      const created = { gte: Math.floor(window.from.getTime() / 1000), lt: Math.floor(window.to.getTime() / 1000) };
+      const out: StripeLedgerItem[] = [];
+      for await (const pi of client().paymentIntents.list({ created, limit: 100, expand: ["data.latest_charge"] })) {
+        // Care-plan invoices are compared by invoice below; ours carry our metadata.
+        if (pi.status !== "succeeded" || !pi.metadata?.kind) continue;
+        const charge = typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+        const status = charge?.disputed ? "disputed" : charge?.refunded ? "refunded" : "succeeded";
+        out.push({ ref: pi.id, amountPence: pi.amount_received, status, createdAt: new Date(pi.created * 1000) });
+      }
+      for await (const inv of client().invoices.list({ created, status: "paid", limit: 100 })) {
+        if (!inv.id) continue;
+        out.push({ ref: inv.id, amountPence: inv.amount_paid, status: "succeeded", createdAt: new Date(inv.created * 1000) });
+      }
+      return out;
+    },
+  };
+}

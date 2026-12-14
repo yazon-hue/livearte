@@ -341,9 +341,10 @@ describe("live sending", () => {
     await applyReply(h.db, row!.id, "interested", "Wants a price for a few pages");
     expect((await acc("P1")).prospectStatus).toBe("interested");
     expect((await messagesFor(smith.id)).find((m) => m.step === 1)!.status).toBe("cancelled");
-    const [esc] = await h.db.select().from(schema.escalations).where(eq(schema.escalations.dedupeKey, `reply:${smith.id}`));
-    expect(esc!.summary).toContain("is interested: Wants a price for a few pages");
-    const [alert] = await h.db.select().from(schema.outbox).where(eq(schema.outbox.idempotencyKey, `reply:${row!.id}`));
+    // M7: the Sales agent answers; you hear that someone is interested.
+    const [task] = await h.db.select().from(schema.tasks).where(eq(schema.tasks.idempotencyKey, `answer:${row!.id}`));
+    expect(task).toMatchObject({ type: "sales.answer_reply", agent: "sales", entityId: row!.id });
+    const [alert] = await h.db.select().from(schema.outbox).where(eq(schema.outbox.idempotencyKey, `interested:${row!.id}`));
     expect(alert!.kind).toBe("notify.owner");
   });
 

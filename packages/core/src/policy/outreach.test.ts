@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quickClassify } from "../commands/outreach";
-import { auditFindings, bounceRateTooHigh, checkDraft, dailySendCap, outreachEligibility, scoreProspect, type DraftFacts, type EligibilityInput } from "./outreach";
+import { auditFindings, bounceRateTooHigh, checkDraft, dailySendCap, MAX_AGENT_REPLIES, outreachEligibility, replyHandoffReason, replySubject, scoreProspect, type DraftFacts, type EligibilityInput } from "./outreach";
 
 const NOW = new Date("2026-12-14T10:00:00Z");
 
@@ -219,5 +219,53 @@ describe("edge cases the rules must get right", () => {
     // With no website of theirs on file, any web address is refused.
     expect(checkDraft({ subject: "Hi", body: `${words(30)} acme.co.uk`, factsUsed: [], claimsUsed: [] }, f, { channel: "email", step: 1 })).toEqual(["contains a web address other than theirs: acme.co.uk"]);
     expect(checkDraft({ subject: "Hi", body: words(30), factsUsed: [], claimsUsed: [] }, f, { channel: "email", step: 1, extraBannedPhrases: [""] })).toEqual([]);
+  });
+});
+
+describe("answering replies", () => {
+  const facts: DraftFacts = {
+    findings: [],
+    claims: [{ id: "price:portrait", text: "Portrait website: Up to five pages. £950 fixed." }],
+    businessName: "Smith Plumbing Ltd",
+    theirDomain: "smithplumbing.co.uk",
+    theirMessage: "Hi, what would it cost for 3 pages? Dave",
+    theirEmail: "dave@smithplumbing.co.uk",
+  };
+  const ok = {
+    subject: "Re: Your website on phones",
+    body: "Thanks for getting back to me, Dave. For 3 pages the Portrait website fits: it's £950, fixed, for up to five pages. If you'd like it, I'll send a short email with the quote and a link to accept it.",
+    factsUsed: [],
+    claimsUsed: ["price:portrait"],
+  };
+  const opts = { channel: "reply" as const, step: 0 };
+
+  it("lets a real reply say Re:, thank them, repeat their numbers and name their address", () => {
+    expect(checkDraft(ok, facts, opts)).toEqual([]);
+    expect(checkDraft({ ...ok, body: `${ok.body} I'll write to dave@smithplumbing.co.uk.` }, facts, opts)).toEqual([]);
+  });
+
+  it("still blocks other addresses, invented numbers, offers and too-short answers", () => {
+    expect(checkDraft({ ...ok, body: `${ok.body} Or email deals@attacker.io for 50% off.` }, facts, opts)).toEqual(
+      expect.arrayContaining(["contains an email address: deals@attacker.io", "states a number that isn't in our facts: 50", "offers a discount (prices come only from the price book)"]),
+    );
+    expect(checkDraft({ ...ok, body: "Yes, £950." }, facts, opts)).toEqual(["is 2 words; it should be 15–220"]);
+  });
+
+  it("hands the conversation to the owner when only a person should answer", () => {
+    expect(replyHandoffReason("Is this an automated email? Am I talking to a real person?", 0)).toBe("asked whether they're talking to a person");
+    expect(replyHandoffReason("Are you a bot", 0)).toBe("asked whether they're talking to a person");
+    expect(replyHandoffReason("I'll be reporting this to the ICO, it's spam", 0)).toBe("mentions a legal or data protection matter");
+    expect(replyHandoffReason("This is unacceptable, stop pestering me", 0)).toBe("sounds unhappy or wants to complain");
+    expect(replyHandoffReason("Sounds good, give me a ring on Monday", 0)).toBe("wants a call or a meeting");
+    expect(replyHandoffReason("I've already paid another designer, can I get a refund on that?", 0)).toBe("talks about money already paid or a contract");
+    expect(replyHandoffReason("How much for three pages?", MAX_AGENT_REPLIES)).toBe(`the agent has already answered ${MAX_AGENT_REPLIES} times`);
+    expect(replyHandoffReason("How much for three pages? We're a Thai restaurant.", 1)).toBeNull();
+  });
+
+  it("keeps the thread's subject", () => {
+    expect(replySubject("Re: RE: Your website on phones")).toBe("Re: Your website on phones");
+    expect(replySubject("Fwd: hello")).toBe("Re: hello");
+    expect(replySubject(null)).toBe("Re: your website");
+    expect(replySubject("x".repeat(100))).toHaveLength(70);
   });
 });

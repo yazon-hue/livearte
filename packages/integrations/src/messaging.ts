@@ -1,6 +1,8 @@
 import nodemailer from "nodemailer";
 import { MissingIntegrationError } from "./cloudflare";
 
+export { MissingIntegrationError };
+
 export interface EmailSender {
   send(msg: { to: string; subject: string; text: string; idempotencyKey: string }): Promise<{ messageId: string }>;
 }

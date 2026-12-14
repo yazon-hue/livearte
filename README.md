@@ -25,12 +25,12 @@ Install once: Node 22+ and pnpm (`npm install -g pnpm`).
 
 ```powershell
 pnpm install
-Copy-Item .env.example .env   # then set DASHBOARD_PASSWORD to a long random value
+Copy-Item .env.example .env
 pnpm db:local                 # terminal 1: local Postgres on port 54329
 pnpm db:migrate               # terminal 2
 pnpm dev:api                  # http://localhost:3000/health
 pnpm dev:worker
-pnpm dev:dashboard            # http://localhost:3001 (user "owner" + your password)
+pnpm dev:dashboard            # http://localhost:3001: "Email me a sign-in link", the link prints in this terminal
 ```
 
 Before pushing: `pnpm lint; pnpm typecheck; pnpm test; pnpm build`. CI runs the same steps.

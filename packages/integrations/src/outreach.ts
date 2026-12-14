@@ -14,7 +14,7 @@ import { MissingIntegrationError } from "./cloudflare";
 export interface OutreachMailer {
   /** The mailbox address; Message-IDs use its domain so replies can be matched. */
   address: string;
-  send(m: { to: string; subject: string; text: string; messageId: string; unsubscribeUrl: string }): Promise<{ messageId: string }>;
+  send(m: { to: string; subject: string; text: string; messageId: string; unsubscribeUrl: string | null; inReplyTo?: string | null; references?: string[] }): Promise<{ messageId: string }>;
 }
 
 function outreachCreds(purpose: string) {
@@ -39,11 +39,15 @@ export function outreachMailer(): OutreachMailer {
         subject: m.subject,
         text: m.text,
         messageId: m.messageId,
-        headers: {
-          // One-click unsubscribe (RFC 8058), which Gmail and Yahoo require of bulk senders.
-          "List-Unsubscribe": `<${m.unsubscribeUrl}>, <mailto:${user}?subject=stop>`,
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
+        // Answers stay in the same thread in their mail app.
+        ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: [...(m.references ?? []), m.inReplyTo] } : {}),
+        headers: m.unsubscribeUrl
+          ? {
+              // One-click unsubscribe (RFC 8058), which Gmail and Yahoo require of bulk senders.
+              "List-Unsubscribe": `<${m.unsubscribeUrl}>, <mailto:${user}?subject=stop>`,
+              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            }
+          : { "List-Unsubscribe": `<mailto:${user}?subject=stop>` },
       });
       return { messageId: info.messageId };
     },

@@ -1,9 +1,18 @@
-import { eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { chromium } from "playwright";
 import { schema, type Db } from "@livearte/db";
 import {
   applyReply,
   bounceGuard,
+  claimReplyForSending,
+  dueReplies,
+  failStuckReplies,
+  handOffThread,
+  markReplyFailed,
+  markReplySent,
+  replyContext,
+  replyEmailText,
+  saveReplyDraft,
   claimForSending,
   draftContext,
   dueOutreach,
@@ -31,7 +40,7 @@ import {
   type ResearchResult,
   type Task,
 } from "@livearte/core";
-import { claudeCaller, classifyReply, draftOutreach, MissingCredentialError, type ModelCaller } from "@livearte/agents";
+import { answerReply, claudeCaller, classifyReply, draftOutreach, MissingCredentialError, type ModelCaller } from "@livearte/agents";
 import {
   companiesHouse,
   distanceKm,
@@ -234,7 +243,74 @@ export function outreachHandlers(deps: OutreachDeps): Record<string, TaskHandler
       await db.transaction((tx) => applyReply(tx, inboundId, r.classification, r.summary));
       return r;
     },
+    [TASK_TYPES.answerReply]: (task: Task, { db }) => answerFor(db, deps, String((task.payload as { inboundId: string }).inboundId), task.id),
   };
+}
+
+/**
+ * The Sales agent answers one reply. Code already decided a person isn't needed (routeReply);
+ * the agent may still hand off, and an answer that breaks the rules goes to the owner instead.
+ */
+export async function answerFor(db: Db, deps: OutreachDeps, inboundId: string, taskId?: string, now = new Date()) {
+  const ctx = await replyContext(db, inboundId);
+  if (!ctx) return { skipped: true };
+  const a = await answerReply(deps.call, ctx, taskId);
+  if (a.action === "handoff") {
+    await db.transaction((tx) => handOffThread(tx, ctx.accountId, a.handoffReason ?? "the agent couldn't answer it", "agent:sales"));
+    return { handedOff: a.handoffReason };
+  }
+  const row = await db.transaction((tx) =>
+    saveReplyDraft(tx, { inboundId, subject: a.subject, body: a.body, claimsUsed: a.claimsUsed, quotePackage: a.quotePackage, theirName: a.theirName, problems: a.problems }, now),
+  );
+  return { replyId: row.id, status: row.status };
+}
+
+/**
+ * Every five minutes: send answers that are due (agent answers in office hours, the owner's own
+ * straight away). Each is re-checked first, and marked "sending" before it goes.
+ */
+export async function runReplyWindow(db: Db, deps: OutreachDeps, now = new Date()) {
+  const out = { sent: 0, stopped: 0, failed: 0, quotes: 0, interrupted: await failStuckReplies(db, now) };
+  const due = await dueReplies(db, now);
+  if (!due.length) return out;
+  const portal = await needs(db, "Answering replies", async () => deps.portalUrl());
+  const mailer = portal && (await needs(db, "Answering replies", async () => deps.mailer()));
+  if (!portal || !mailer) return out;
+  for (const r of due) {
+    const claimed = await db.transaction((tx) => claimReplyForSending(tx, r.id, now));
+    if (!claimed) {
+      out.stopped++;
+      continue;
+    }
+    const [theirs] = await db.select().from(schema.inboundMessages).where(eq(schema.inboundMessages.id, claimed.inboundId));
+    const [first] = await db
+      .select({ id: schema.outreachMessages.id, providerRef: schema.outreachMessages.providerRef })
+      .from(schema.outreachMessages)
+      .where(and(eq(schema.outreachMessages.accountId, claimed.accountId), eq(schema.outreachMessages.status, "sent")))
+      .orderBy(asc(schema.outreachMessages.sentAt))
+      .limit(1);
+    const messageId = `<reply-${claimed.id}@${mailer.address.split("@")[1]}>`;
+    try {
+      await mailer.send({
+        to: claimed.toEmail,
+        subject: claimed.subject,
+        text: replyEmailText(claimed.body, portal, first?.id ?? null),
+        messageId,
+        unsubscribeUrl: first ? `${portal.replace(/\/$/, "")}/u/${first.id}` : null,
+        inReplyTo: theirs?.providerRef ?? null,
+        references: first?.providerRef ? [first.providerRef] : [],
+      });
+    } catch (err) {
+      const refused = typeof (err as { responseCode?: number }).responseCode === "number";
+      await markReplyFailed(db, claimed.id, (err as Error).message, refused, now);
+      out.failed++;
+      continue;
+    }
+    const { quoteId } = await markReplySent(db, claimed.id, messageId, now);
+    out.sent++;
+    if (quoteId) out.quotes++;
+  }
+  return out;
 }
 
 /* ───────────────────────────── Daily plan, sending windows, inbox ───────────────────────────── */

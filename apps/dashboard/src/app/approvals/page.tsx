@@ -3,6 +3,8 @@ import { revalidatePath } from "next/cache";
 import { schema } from "@livearte/db";
 import { allowExtraRound, decideApproval, resolveEscalation } from "@livearte/core";
 import { getDb } from "../../lib/db";
+import { ownerActor } from "../../lib/auth";
+import { Nav } from "../../components/Nav";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,7 @@ type Pack = {
 /** Your decision. Only this page can approve: no agent has a tool that does. */
 async function decide(formData: FormData) {
   "use server";
+  await ownerActor();
   const id = String(formData.get("id"));
   const approve = formData.get("decision") === "approve";
   const note = String(formData.get("note") ?? "").trim() || undefined;
@@ -29,6 +32,7 @@ async function decide(formData: FormData) {
 
 async function resolve(formData: FormData) {
   "use server";
+  await ownerActor();
   await resolveEscalation(getDb(), String(formData.get("dedupeKey")));
   revalidatePath("/approvals");
 }
@@ -36,6 +40,7 @@ async function resolve(formData: FormData) {
 /** Past the revision allowance: build the held request as one extra round (goodwill, or once a variation is paid). */
 async function extraRound(formData: FormData) {
   "use server";
+  await ownerActor();
   const dedupeKey = String(formData.get("dedupeKey"));
   const revisionId = dedupeKey.replace(/^revision_limit:/, "");
   await allowExtraRound(getDb(), revisionId, "owner:dashboard");
@@ -44,6 +49,7 @@ async function extraRound(formData: FormData) {
 }
 
 export default async function ApprovalCentre() {
+  await ownerActor();
   const db = getDb();
   const pending = await db
     .select({ a: schema.approvalRequests, account: schema.accounts })
@@ -64,6 +70,7 @@ export default async function ApprovalCentre() {
 
   return (
     <main>
+      <Nav current="/approvals" />
       <header>
         <p className="eyebrow">
           <a href="/">Livearte</a> · Approval Centre

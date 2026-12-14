@@ -9,7 +9,6 @@ export interface ScheduledJob {
   description: string;
 }
 
-/** M7 adds the daily report here. */
 export const SCHEDULES: ScheduledJob[] = [
   { name: "system.heartbeat", cron: "* * * * *", description: "Record worker liveness and ping the external monitor" },
   { name: "system.outbox", cron: "* * * * *", description: "Deliver pending external effects (emails, notifications)" },
@@ -23,6 +22,10 @@ export const SCHEDULES: ScheduledJob[] = [
   { name: "outreach.plan", cron: "0 8 * * *", description: "Ask for today's first-contact drafts and due follow-ups" },
   { name: "outreach.send", cron: "30 9,13 * * 1-5", description: "Send queued outreach within the warm-up cap (live mode only)" },
   { name: "outreach.inbox", cron: "*/5 * * * *", description: "Read replies, bounces and opt-outs in the outreach mailbox" },
+  { name: "outreach.replies", cron: "*/5 * * * *", description: "Send answers to prospects that are due (agent answers in office hours)" },
+  { name: "report.daily", cron: "30 7 * * *", description: "Morning report to Telegram, kept on the Reports page" },
+  { name: "report.weekly", cron: "35 7 * * 1", description: "Weekly insights: best sectors, openings, channels and packages" },
+  { name: "report.reconcile", cron: "0 3 * * *", description: "Compare the last week's payments with Stripe and alert on any difference" },
 ];
 
 export async function registerSchedules(boss: PgBoss): Promise<void> {
