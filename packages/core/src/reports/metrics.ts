@@ -27,6 +27,8 @@ const quoteValueSql = sql<number>`(select coalesce(sum(round(${schema.quoteLines
 export interface MoneySummary {
   period: Period;
   cashInPence: number;
+  /** Stripe test-mode payments in the period: shown apart, never counted as money. */
+  testPaymentsPence: number;
   byKind: { deposit: number; final: number; recurring: number };
   refundedPence: number;
   disputedPence: number;
@@ -42,15 +44,20 @@ export interface MoneySummary {
 
 export async function moneySummary(db: Executor, p: Period): Promise<MoneySummary> {
   const pays = await db
-    .select({ kind: schema.payments.kind, status: schema.payments.status, total: sql<number>`sum(${schema.payments.amountPence})` })
+    .select({ kind: schema.payments.kind, status: schema.payments.status, livemode: schema.payments.livemode, total: sql<number>`sum(${schema.payments.amountPence})` })
     .from(schema.payments)
     .where(inPeriod(schema.payments.createdAt, p))
-    .groupBy(schema.payments.kind, schema.payments.status);
+    .groupBy(schema.payments.kind, schema.payments.status, schema.payments.livemode);
   const byKind = { deposit: 0, final: 0, recurring: 0 };
   let refunded = 0;
   let disputed = 0;
   let held = 0;
+  let testPayments = 0;
   for (const r of pays) {
+    if (!r.livemode) {
+      if (r.status === "succeeded") testPayments += n(r.total);
+      continue;
+    }
     if (r.status === "succeeded") byKind[r.kind as keyof typeof byKind] += n(r.total);
     if (r.status === "refunded") refunded += n(r.total);
     if (r.status === "disputed") disputed += n(r.total);
@@ -93,6 +100,7 @@ export async function moneySummary(db: Executor, p: Period): Promise<MoneySummar
   return {
     period: p,
     cashInPence: cashIn,
+    testPaymentsPence: testPayments,
     byKind,
     refundedPence: refunded,
     disputedPence: disputed,
@@ -160,7 +168,7 @@ export async function todaySummary(db: Executor, since: Date, now = new Date()):
   const [cash] = await db
     .select({ v: sql<number>`coalesce(sum(${schema.payments.amountPence}), 0)` })
     .from(schema.payments)
-    .where(and(eq(schema.payments.status, "succeeded"), inPeriod(schema.payments.createdAt, p)));
+    .where(and(eq(schema.payments.status, "succeeded"), eq(schema.payments.livemode, true), inPeriod(schema.payments.createdAt, p)));
   const [ai] = await db.select({ v: sql<number>`coalesce(sum(${schema.agentRuns.costMillipence}), 0)` }).from(schema.agentRuns).where(inPeriod(schema.agentRuns.createdAt, p));
   const alerts = await db
     .select({ kind: schema.escalations.kind, summary: schema.escalations.summary, createdAt: schema.escalations.createdAt })
@@ -376,6 +384,11 @@ export async function projectDetail(db: Executor, projectId: string) {
     .select({ v: sql<number>`coalesce(sum(${schema.agentRuns.costMillipence}), 0)`, c: sql<number>`count(*)` })
     .from(schema.agentRuns)
     .where(eq(schema.agentRuns.projectId, projectId));
+  const stopped = await db
+    .select()
+    .from(schema.tasks)
+    .where(and(eq(schema.tasks.entityId, projectId), eq(schema.tasks.status, "dead_letter")))
+    .orderBy(desc(schema.tasks.updatedAt));
   const history = await db
     .select()
     .from(schema.auditLog)
@@ -393,6 +406,7 @@ export async function projectDetail(db: Executor, projectId: string) {
     revisions,
     tickets,
     ai: { spentPence: pence(ai?.v), runs: n(ai?.c) },
+    stopped,
     history,
   };
 }

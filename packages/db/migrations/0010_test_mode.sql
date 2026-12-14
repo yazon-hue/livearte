@@ -1,0 +1,1 @@
+ALTER TABLE "payments" ADD COLUMN "livemode" boolean DEFAULT true NOT NULL;

@@ -301,8 +301,7 @@ export async function runReplyWindow(db: Db, deps: OutreachDeps, now = new Date(
         references: first?.providerRef ? [first.providerRef] : [],
       });
     } catch (err) {
-      const refused = typeof (err as { responseCode?: number }).responseCode === "number";
-      await markReplyFailed(db, claimed.id, (err as Error).message, refused, now);
+      await markReplyFailed(db, claimed.id, (err as Error).message, notSent(err), now);
       out.failed++;
       continue;
     }
@@ -356,9 +355,7 @@ export async function runOutreachWindow(db: Db, deps: OutreachDeps, now = new Da
         await markOutreachSent(db, m.id, { providerRef: messageId }, now);
         out.sent++;
       } catch (err) {
-        // An SMTP refusal means it didn't go; try the next window. Anything else is left failed.
-        const refused = typeof (err as { responseCode?: number }).responseCode === "number";
-        await markOutreachFailed(db, m.id, (err as Error).message, refused, now);
+        await markOutreachFailed(db, m.id, (err as Error).message, notSent(err), now);
         out.failed++;
       }
     } else {
@@ -415,4 +412,15 @@ export async function runInboxPoll(db: Db, deps: OutreachDeps) {
     await enqueueTask(db, { type: TASK_TYPES.classifyReply, agent: "sales", payload: { inboundId: m.id }, idempotencyKey: `classify:${m.id}`, maxAttempts: 3 });
   }
   return { read };
+}
+
+/**
+ * Errors that prove an email never left: the server refused it (an SMTP reply code), or we never
+ * reached or signed in to the server at all (mail down). Those are retried in the next window.
+ * A timeout mid-send is not on the list: it may have gone, and a prospect is never emailed twice.
+ */
+const NOT_CONNECTED = new Set(["ECONNECTION", "EDNS", "EAUTH", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"]);
+export function notSent(err: unknown): boolean {
+  const e = err as { responseCode?: unknown; code?: unknown };
+  return typeof e.responseCode === "number" || (typeof e.code === "string" && NOT_CONNECTED.has(e.code));
 }

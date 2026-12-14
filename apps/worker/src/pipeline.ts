@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Db } from "@livearte/db";
 import {
   abandonBuild,
+  abandonStaleBuilds,
   attachBuildSession,
   buildArtifactKey,
   buildRow,
@@ -64,9 +65,11 @@ async function buildInputs(db: Db, store: AssetStore, projectId: string, p: { fi
   if (p.fixQaRunId || p.revisionId) {
     // A change starts from what the customer reviewed; a fix pass from the build that failed.
     const from = p.revisionId ? await latestPassingBuild(db, projectId) : await latestStoredBuild(db, projectId);
-    if (from?.artifactKey) {
+    // The Builder doesn't always leave its source; a fix pass then works from the brief and findings.
+    const source = from?.artifactKey ? await store.get(`${from.artifactKey}/source.tar.gz`).catch(() => undefined) : undefined;
+    if (source) {
       previousSource = join(dir, "current-source.tar.gz");
-      writeFileSync(previousSource, await store.get(`${from.artifactKey}/source.tar.gz`));
+      writeFileSync(previousSource, source);
     } else if (p.revisionId) {
       throw new Error("The reviewed build's source isn't in storage, so a change can't start from it");
     }
@@ -117,6 +120,7 @@ export function pipelineHandlers(deps: PipelineDeps): Record<string, TaskHandler
         // Storage holds the photos and keeps the result: without it, stop before spending anything.
         deps.store.ready?.();
         const inputs = await buildInputs(db, deps.store, projectId, p);
+        await abandonStaleBuilds(db, projectId, "agent:builder");
         const build = await startBuild(db, projectId, p.briefId, null, "agent:builder", p.revisionId ?? null);
         let run: BuildRun;
         try {

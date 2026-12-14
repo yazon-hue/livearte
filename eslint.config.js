@@ -11,7 +11,8 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
       "no-restricted-syntax": [
         "error",
-        { selector: "Literal[value=/sk-ant-|sk_live_|rk_live_/]", message: "Never hardcode secrets; use environment variables." },
+        // A key prefix followed by key material. The bare prefix (to check which mode a key is in) is fine.
+        { selector: "Literal[value=/sk-ant-[A-Za-z0-9_-]{8}|[sr]k_live_[A-Za-z0-9]{8}/]", message: "Never hardcode secrets; use environment variables." },
       ],
     },
   },

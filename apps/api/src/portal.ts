@@ -232,16 +232,22 @@ ${Array.isArray(v.package?.inclusions) && v.package.inclusions.length ? `<ul>${(
         req.log.warn({ err: (err as Error).message }, "rejected Stripe webhook");
         return reply.code(400).send({ error: "invalid signature" });
       }
+      // With live keys, a test-mode event is never real money: ignore it entirely.
+      const livemode = event.livemode !== false;
+      if (!livemode && process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_")) {
+        req.log.warn({ type: event.type }, "ignored a test-mode Stripe event while live");
+        return { received: true, ignored: "test_mode" };
+      }
       const sub = subscriptionEventFrom(event);
       if (sub) {
-        const r = await applySubscriptionEvent(db, sub, "webhook:stripe");
+        const r = await applySubscriptionEvent(db, sub.type === "invoice_paid" || sub.type === "invoice_failed" ? { ...sub, livemode } : sub, "webhook:stripe");
         req.log.info({ type: event.type, outcome: r.outcome }, "stripe subscription event applied");
         return { received: true, ...r };
       }
       const ev = paymentEventFrom(event);
       if (!ev) return { received: true, ignored: event.type };
       // Errors propagate as 500, so Stripe retries; applying an event twice is harmless.
-      const result = await applyPaymentEvent(db, ev, "webhook:stripe");
+      const result = await applyPaymentEvent(db, { ...ev, livemode }, "webhook:stripe");
       req.log.info({ type: event.type, outcome: result.outcome }, "stripe event applied");
       return { received: true, ...result };
     });

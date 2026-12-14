@@ -44,6 +44,20 @@ export async function enqueueTask(db: Executor, t: NewTask): Promise<string> {
   return existing[0]!.id;
 }
 
+/**
+ * Owner only (checked by the caller): run a task that stopped after all its attempts again, for
+ * example once Claude is back after an outage. It gets a fresh set of attempts.
+ */
+export async function retryStoppedTask(db: Executor, taskId: string): Promise<Task | null> {
+  const [t] = await db
+    .update(schema.tasks)
+    .set({ status: "queued", attempts: 0, runAt: new Date(), leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date() })
+    .where(and(eq(schema.tasks.id, taskId), eq(schema.tasks.status, "dead_letter")))
+    .returning();
+  if (t) await logTaskEvent(db, t.id, "retried_by_owner");
+  return t ?? null;
+}
+
 async function logTaskEvent(db: Executor, taskId: string, event: string, detail?: unknown) {
   await db.insert(schema.taskEvents).values({ taskId, event, detail: (detail ?? null) as never });
 }

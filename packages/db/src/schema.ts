@@ -265,6 +265,8 @@ export const payments = pgTable(
     amountPence: integer("amount_pence").notNull(),
     status: text("status").notNull(),
     providerRef: text("provider_ref").notNull(),
+    /** False for Stripe test-mode payments: never real money, never funds AI once live. */
+    livemode: boolean("livemode").notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [

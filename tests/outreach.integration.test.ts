@@ -378,6 +378,8 @@ describe("live sending", () => {
   it("stops selling AI once its share is spent, and tells the owner", async () => {
     await recordAgentRun(h.db, { agent: "sales", model: "claude-sonnet-5-5", usage: { inputTokens: 0, outputTokens: 0 }, outcome: "test" });
     // Spent earlier in the month (so the £4 daily cap isn't what stops it): the pot less the letter.
+    // The customer's money arrived before that; spend before the first real payment isn't charged to it.
+    await h.db.update(schema.payments).set({ createdAt: new Date(Date.now() - 86_400_000 * 2) });
     await h.db.insert(schema.agentRuns).values({ agent: "sales", model: "claude-sonnet-5-5", costMillipence: (2_375 - 89) * 1000, outcome: "test", createdAt: new Date(Date.now() - 86_400_000 * 1.5) });
     await expect(assertAgentMayRun(h.db, "sales")).rejects.toMatchObject({ code: "UNFUNDED" });
     const [esc] = await h.db.select().from(schema.escalations).where(eq(schema.escalations.dedupeKey, "sales_pot_empty"));

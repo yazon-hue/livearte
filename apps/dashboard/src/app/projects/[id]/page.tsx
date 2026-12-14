@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { cancelProject, holdProject, PolicyError, projectDetail, rerunQa, resumeProject, TransitionError } from "@livearte/core";
+import { cancelProject, holdProject, PolicyError, projectDetail, rerunQa, resumeProject, retryTask, TransitionError } from "@livearte/core";
 import { getDb } from "../../../lib/db";
 import { ownerActor } from "../../../lib/auth";
 import { Nav } from "../../../components/Nav";
@@ -20,6 +20,7 @@ async function act(formData: FormData) {
     if (what === "hold") await holdProject(db, id, actor);
     else if (what === "cancel") await cancelProject(db, id, actor);
     else if (what === "qa") await rerunQa(db, id, actor);
+    else if (what === "retry") await retryTask(db, String(formData.get("task")), actor);
     else if (what === "resume") {
       const to = String(formData.get("to")) as (typeof RESUME_TO)[number];
       if (!RESUME_TO.includes(to)) return;
@@ -77,6 +78,27 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <p className="alert" role="alert">
           {error}
         </p>
+      )}
+
+      {d.stopped.length > 0 && (
+        <section className="card">
+          <h2>Stopped work</h2>
+          <p className="muted">These tried several times and gave up, usually because a service was down. Once it&rsquo;s back, try again.</p>
+          <ul>
+            {d.stopped.map((t) => (
+              <li key={t.id}>
+                <strong>{label(t.type.split(".")[1] ?? t.type)}</strong>, {when(t.updatedAt)}: {t.lastError ?? "no error recorded"}
+                <form action={act} className="inline">
+                  <input type="hidden" name="id" value={p.id} />
+                  <input type="hidden" name="task" value={t.id} />
+                  <button name="what" value="retry" className="secondary">
+                    Try again
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section className="card">

@@ -23,6 +23,7 @@ export const SCHEDULES: ScheduledJob[] = [
   { name: "outreach.send", cron: "30 9,13 * * 1-5", description: "Send queued outreach within the warm-up cap (live mode only)" },
   { name: "outreach.inbox", cron: "*/5 * * * *", description: "Read replies, bounces and opt-outs in the outreach mailbox" },
   { name: "outreach.replies", cron: "*/5 * * * *", description: "Send answers to prospects that are due (agent answers in office hours)" },
+  { name: "customers.chase", cron: "0 10 * * *", description: "Remind customers who've gone quiet; tell the owner when it's gone on too long" },
   { name: "report.daily", cron: "30 7 * * *", description: "Morning report to Telegram, kept on the Reports page" },
   { name: "report.weekly", cron: "35 7 * * 1", description: "Weekly insights: best sectors, openings, channels and packages" },
   { name: "report.reconcile", cron: "0 3 * * *", description: "Compare the last week's payments with Stripe and alert on any difference" },

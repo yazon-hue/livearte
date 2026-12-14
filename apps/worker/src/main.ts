@@ -4,7 +4,7 @@ import { z } from "zod";
 import { baseEnvSchema, captureError, createLogger, initSentry, loadEnv, pingHeartbeat } from "@livearte/config";
 import { createDb, recordHeartbeat } from "@livearte/db";
 import { MissingIntegrationError } from "@livearte/integrations";
-import { flushOutbox, raiseEscalation, runWatchdog, seedAgentConfig, type OutboxHandler } from "@livearte/core";
+import { flushOutbox, raiseEscalation, runCustomerChasers, runWatchdog, seedAgentConfig, type OutboxHandler } from "@livearte/core";
 import { registerSchedules } from "./jobs";
 import { startDispatcher, type TaskHandler } from "./dispatcher";
 import { pipelineHandlers, productionDeps } from "./pipeline";
@@ -116,6 +116,12 @@ await boss.work("outreach.inbox", async () => {
 await boss.work("outreach.replies", async () => {
   const r = await runReplyWindow(db, outreach);
   if (r.sent || r.failed || r.stopped) log.info(r, "answers to prospects");
+});
+
+// M8: customers who've gone quiet on a quote, their details, a review or the balance.
+await boss.work("customers.chase", async () => {
+  const r = await runCustomerChasers(db);
+  if (Object.values(r).some((n) => n > 0)) log.info(r, "customer chasers");
 });
 
 // M7: the morning report, weekly insights and the nightly Stripe comparison.

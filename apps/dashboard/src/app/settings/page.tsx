@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
+  fundingPhase,
   listClaims,
   listPriceBook,
   listRunningCosts,
@@ -11,6 +12,7 @@ import {
   RUNNING_COST_CATEGORIES,
   saveClaim,
   saveRunningCost,
+  setTestAllowance,
   updatePriceBookEntry,
   ValidationError,
   writeOutreachSetting,
@@ -69,6 +71,11 @@ async function cost(formData: FormData) {
   });
 }
 
+async function allowance(formData: FormData) {
+  "use server";
+  await guarded((actor) => setTestAllowance(getDb(), pounds(formData.get("pounds")), actor));
+}
+
 async function replyMode(formData: FormData) {
   "use server";
   await guarded((actor) => writeOutreachSetting(getDb(), "replyMode", formData.get("mode") === "auto" ? "auto" : "review", actor));
@@ -99,13 +106,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   await ownerActor();
   const { error } = await searchParams;
   const db = getDb();
-  const [prices, claims, costs, rules, outreach, suppressed] = await Promise.all([
+  const [prices, claims, costs, rules, outreach, suppressed, phase] = await Promise.all([
     listPriceBook(db, { includeInactive: true }),
     listClaims(db),
     listRunningCosts(db),
     loadSettings(db),
     loadOutreachSettings(db),
     listSuppressions(db, 100),
+    fundingPhase(db),
   ]);
   return (
     <main>
@@ -125,6 +133,23 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <li>All AI stays within {(rules.aiRevenueShareBp / 100).toFixed(0)}% of cleared customer money, and at most {gbp(rules.monthlyAiCapPence)} a month.</li>
         <li>Each project&rsquo;s AI is capped at {(rules.projectAiShareBp / 100).toFixed(0)}% of what that customer paid (up to {gbp(rules.projectAiCeilingPence)}); selling uses {(rules.salesPotShareBp / 100).toFixed(0)}%.</li>
       </ul>
+
+      <h2 className="section">Test run</h2>
+      {phase.liveSince ? (
+        <p>You&rsquo;re live since {when(phase.liveSince)}: AI is paid only from customer money. Stripe test payments are ignored.</p>
+      ) : (
+        <form action={allowance} className="card decide">
+          <p>
+            Before your first real payment, Stripe runs in test mode and no real money comes in. This allowance pays for the AI in the test run. It stops for good at the first
+            live payment, and test spend never counts against real customers&rsquo; money.
+          </p>
+          <label htmlFor="allowance">AI allowance for the test run, £ (at most £15)</label>
+          <input id="allowance" name="pounds" type="text" inputMode="decimal" defaultValue={(rules.testAllowancePence / 100).toFixed(2)} />
+          <div className="buttons">
+            <button>Save</button>
+          </div>
+        </form>
+      )}
 
       <h2 className="section">Answers to prospects</h2>
       <form action={replyMode} className="card decide">

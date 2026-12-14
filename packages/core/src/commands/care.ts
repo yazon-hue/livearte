@@ -19,7 +19,7 @@ import { activeCarePlan, requestRevision } from "./review";
 export type SubscriptionEvent =
   | { type: "started"; providerRef: string; engagementId: string; projectId: string; planCode: string; pricePence: number }
   | { type: "updated"; providerRef: string; status: "active" | "past_due" | "cancelled"; currentPeriodEnd: Date | null; cancelAtPeriodEnd: boolean }
-  | { type: "invoice_paid" | "invoice_failed"; providerRef: string; invoiceRef: string; amountPence: number };
+  | { type: "invoice_paid" | "invoice_failed"; providerRef: string; invoiceRef: string; amountPence: number; livemode?: boolean };
 
 /** Can this project start a care plan now? It must be live and not already on one. */
 export async function carePlanOffer(db: Executor, projectId: string) {
@@ -70,7 +70,7 @@ export async function applySubscriptionEvent(db: Db, ev: SubscriptionEvent, acto
     return { outcome: ev.status };
   }
 
-  await recordPayment(db, { engagementId: sub.engagementId, kind: "recurring", amountPence: ev.amountPence, status: ev.type === "invoice_paid" ? "succeeded" : "failed", providerRef: ev.invoiceRef }, actor);
+  await recordPayment(db, { engagementId: sub.engagementId, kind: "recurring", amountPence: ev.amountPence, status: ev.type === "invoice_paid" ? "succeeded" : "failed", providerRef: ev.invoiceRef, livemode: ev.livemode }, actor);
   return { outcome: ev.type };
 }
 

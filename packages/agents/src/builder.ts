@@ -232,7 +232,7 @@ export async function runBuild(
   writeFileSync(archive, Buffer.from(await (await client.beta.files.download(site.id)).arrayBuffer()));
   const siteDir = join(out, "site");
   mkdirSync(siteDir);
-  execFileSync("tar", ["-xzf", archive, "-C", siteDir]);
+  execFileSync("tar", ["-xzf", "site.tar.gz", "-C", "site"], { cwd: out });
   if (!existsSync(join(siteDir, "index.html"))) throw new BuildFailedError("site.tar.gz has no index.html at its root", session.id);
   const handoffFile = files.find((f) => f.filename === "handoff.md");
   const handoff = handoffFile ? await (await client.beta.files.download(handoffFile.id)).text() : undefined;

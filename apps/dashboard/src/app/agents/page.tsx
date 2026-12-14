@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { agentsSummary, loadSettings, salesPot, setAgentDailyCap, setAgentEnabled, ukDayStart, ukMonthStart, ValidationError } from "@livearte/core";
+import { agentsSummary, fundingPhase, loadSettings, salesPot, setAgentDailyCap, setAgentEnabled, ukDayStart, ukMonthStart, ValidationError } from "@livearte/core";
 import { getDb } from "../../lib/db";
 import { ownerActor } from "../../lib/auth";
 import { Nav } from "../../components/Nav";
@@ -42,7 +42,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
   const { error } = await searchParams;
   const db = getDb();
   const now = new Date();
-  const [agents, settings, pot] = await Promise.all([agentsSummary(db, ukDayStart(now), ukMonthStart(now), now), loadSettings(db), salesPot(db)]);
+  const [agents, settings, pot, phase] = await Promise.all([agentsSummary(db, ukDayStart(now), ukMonthStart(now), now), loadSettings(db), salesPot(db), fundingPhase(db)]);
   return (
     <main>
       <Nav current="/agents" />
@@ -52,6 +52,12 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         Customers pay for the AI: project work spends that customer&rsquo;s share, selling spends the selling pot ({gbp(pot.remainingPence)} left), and nothing spends past{" "}
         {gbp(settings.monthlyAiCapPence)} a month. The daily caps below are extra ceilings.
       </p>
+      {!phase.liveSince && (
+        <p className="notice">
+          Test run: Stripe is in test mode, and AI is paid from your test allowance of {gbp(phase.testAllowancePence)} (set in <a href="/settings">Settings</a>). It ends at the
+          first live payment.
+        </p>
+      )}
       {error && (
         <p className="alert" role="alert">
           {error}

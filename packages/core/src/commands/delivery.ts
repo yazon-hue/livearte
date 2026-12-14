@@ -159,6 +159,20 @@ export async function abandonBuild(db: Executor, buildId: string, error: string,
   if (b) await audit(db, { actor, action: "build.abandoned", entityType: "project", entityId: b.projectId, data: { buildId, error: error.slice(0, 500) } });
 }
 
+/**
+ * Before a build task (re)starts: any build of this project still marked running belongs to a
+ * worker that died mid-build (its task lease ran out and was reclaimed). Close it, so the
+ * dashboard never shows a ghost build. Its remote session stops at its own iteration limit.
+ */
+export async function abandonStaleBuilds(db: Executor, projectId: string, actor: string): Promise<number> {
+  const stale = await db
+    .select({ id: schema.builds.id })
+    .from(schema.builds)
+    .where(and(eq(schema.builds.projectId, projectId), eq(schema.builds.status, "running")));
+  for (const b of stale) await abandonBuild(db, b.id, "The worker stopped during this build; it was restarted", actor);
+  return stale.length;
+}
+
 export async function buildRow(db: Executor, buildId: string) {
   const [b] = await db.select().from(schema.builds).where(eq(schema.builds.id, buildId));
   if (!b) throw new NotFoundError("build", buildId);

@@ -48,6 +48,9 @@ export default async function MoneyPage() {
         <div className="stat"><span className="value">{gbp(month.outstandingPence)}</span><span className="name">Balances still to come</span></div>
         <div className="stat"><span className="value">{gbp(month.mrrPence)}</span><span className="name">Care plans a month</span></div>
       </div>
+      {month.testPaymentsPence > 0 && (
+        <p className="notice">Stripe test payments this month: {gbp(month.testPaymentsPence)}. Not real money, so not counted anywhere on this page.</p>
+      )}
       {(month.refundedPence > 0 || month.disputedPence > 0 || month.heldPence > 0) && (
         <p className="alert">
           This month: {gbp(month.refundedPence)} refunded, {gbp(month.disputedPence)} disputed, {gbp(month.heldPence)} held because the amount didn&rsquo;t match.

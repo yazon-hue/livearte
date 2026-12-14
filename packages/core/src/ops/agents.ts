@@ -5,6 +5,7 @@ import { costMillipence, evaluateBudget, fundedAiCapPence, projectAiCapPence, ty
 import { audit } from "./audit";
 import { raiseEscalation } from "./escalations";
 import { loadSettings } from "./settings";
+import { MAX_TEST_ALLOWANCE_PENCE } from "../policy/gate";
 
 export const AGENTS = [
   "business_development",
@@ -55,28 +56,54 @@ async function sumCost(db: Executor, period: "day" | "month", now: Date, agent?:
 
 const SUCCEEDED = eq(schema.payments.status, "succeeded");
 
-/** AI spend ever, in millipence (optionally for one project). */
-async function sumAllTime(db: Executor, projectId?: string): Promise<number> {
+/**
+ * Test run or live. The business is live from its first live-mode Stripe payment. Before that,
+ * Stripe test payments let the whole journey run, and AI is paid from the owner's test
+ * allowance (at most £15). From then on only live money counts, the allowance is gone for good,
+ * and spend from the test run doesn't count against real customers' money.
+ */
+export async function fundingPhase(db: Executor): Promise<{ liveSince: Date | null; testAllowancePence: number }> {
+  const [first] = await db
+    .select({ at: sql<string | null>`min(${schema.payments.createdAt})` })
+    .from(schema.payments)
+    .where(eq(schema.payments.livemode, true));
+  const settings = await loadSettings(db);
+  const liveSince = first?.at ? new Date(first.at) : null;
+  return { liveSince, testAllowancePence: liveSince ? 0 : Math.min(settings.testAllowancePence, MAX_TEST_ALLOWANCE_PENCE) };
+}
+
+/** AI spend in millipence: for one project, or overall since going live (all of it before). */
+async function sumAllTime(db: Executor, projectId?: string, since?: Date | null): Promise<number> {
   const rows = await db
     .select({ total: sql<string>`coalesce(sum(${schema.agentRuns.costMillipence}), 0)` })
     .from(schema.agentRuns)
-    .where(projectId ? eq(schema.agentRuns.projectId, projectId) : undefined);
+    .where(and(projectId ? eq(schema.agentRuns.projectId, projectId) : undefined, since ? gte(schema.agentRuns.createdAt, since) : undefined));
   return Number(rows[0]?.total ?? 0);
 }
 
-/** Customer money that has actually cleared (refunded and disputed payments don't count). */
+/** Real customer money that has cleared (test-mode, refunded and disputed payments don't count). */
 async function clearedRevenuePence(db: Executor): Promise<number> {
-  const rows = await db.select({ total: sql<string>`coalesce(sum(${schema.payments.amountPence}), 0)` }).from(schema.payments).where(SUCCEEDED);
+  const rows = await db
+    .select({ total: sql<string>`coalesce(sum(${schema.payments.amountPence}), 0)` })
+    .from(schema.payments)
+    .where(and(SUCCEEDED, eq(schema.payments.livemode, true)));
   return Number(rows[0]?.total ?? 0);
 }
 
-async function projectPaidPence(db: Executor, projectId: string): Promise<number> {
+/** What a project's customer paid. Test payments count only during the test run. */
+async function projectPaidPence(db: Executor, projectId: string, live: boolean): Promise<number> {
   const rows = await db
     .select({ total: sql<string>`coalesce(sum(${schema.payments.amountPence}), 0)` })
     .from(schema.payments)
     .innerJoin(schema.projects, eq(schema.projects.engagementId, schema.payments.engagementId))
-    .where(and(eq(schema.projects.id, projectId), SUCCEEDED));
+    .where(and(eq(schema.projects.id, projectId), SUCCEEDED, live ? eq(schema.payments.livemode, true) : undefined));
   return Number(rows[0]?.total ?? 0);
+}
+
+/** Everything AI may spend overall: a share of real money, any owner seed, and the test allowance. */
+async function overallFundedCapPence(db: Executor, phase: { testAllowancePence: number }): Promise<number> {
+  const settings = await loadSettings(db);
+  return fundedAiCapPence(await clearedRevenuePence(db), settings.aiRevenueShareBp, settings.aiSeedPence) + phase.testAllowancePence;
 }
 
 /**
@@ -85,15 +112,16 @@ async function projectPaidPence(db: Executor, projectId: string): Promise<number
  */
 export async function salesPot(db: Executor): Promise<{ capPence: number; spentPence: number; remainingPence: number }> {
   const settings = await loadSettings(db);
-  const capPence = fundedAiCapPence(await clearedRevenuePence(db), settings.salesPotShareBp, settings.aiSeedPence);
+  const phase = await fundingPhase(db);
+  const capPence = fundedAiCapPence(await clearedRevenuePence(db), settings.salesPotShareBp, settings.aiSeedPence) + phase.testAllowancePence;
   const [ai] = await db
     .select({ total: sql<string>`coalesce(sum(${schema.agentRuns.costMillipence}), 0)` })
     .from(schema.agentRuns)
-    .where(isNull(schema.agentRuns.projectId));
+    .where(and(isNull(schema.agentRuns.projectId), phase.liveSince ? gte(schema.agentRuns.createdAt, phase.liveSince) : undefined));
   const [letters] = await db
     .select({ total: sql<string>`coalesce(sum(${schema.outreachMessages.costPence}), 0)` })
     .from(schema.outreachMessages)
-    .where(eq(schema.outreachMessages.channel, "letter"));
+    .where(and(eq(schema.outreachMessages.channel, "letter"), phase.liveSince ? gte(schema.outreachMessages.createdAt, phase.liveSince) : undefined));
   const spentPence = Number(ai?.total ?? 0) / 1000 + Number(letters?.total ?? 0);
   return { capPence, spentPence, remainingPence: Math.max(0, capPence - spentPence) };
 }
@@ -101,7 +129,8 @@ export async function salesPot(db: Executor): Promise<{ capPence: number; spentP
 /** What a project's customer has paid for AI, and how much of it is left. */
 export async function projectAiBudget(db: Executor, projectId: string): Promise<{ capPence: number; spentPence: number; remainingPence: number }> {
   const settings = await loadSettings(db);
-  const capPence = projectAiCapPence(await projectPaidPence(db, projectId), settings.projectAiShareBp, settings.projectAiCeilingPence);
+  const phase = await fundingPhase(db);
+  const capPence = projectAiCapPence(await projectPaidPence(db, projectId, Boolean(phase.liveSince)), settings.projectAiShareBp, settings.projectAiCeilingPence);
   const spentPence = (await sumAllTime(db, projectId)) / 1000;
   return { capPence, spentPence, remainingPence: Math.max(0, capPence - spentPence) };
 }
@@ -118,7 +147,10 @@ export async function agentHeadroomPence(db: Executor, agent: AgentName, opts: {
   const limits = [
     cfg.dailyCapPence - (await sumCost(db, "day", now, agent)) / 1000,
     settings.monthlyAiCapPence - (await sumCost(db, "month", now)) / 1000,
-    fundedAiCapPence(await clearedRevenuePence(db), settings.aiRevenueShareBp, settings.aiSeedPence) - (await sumAllTime(db)) / 1000,
+    await (async () => {
+      const phase = await fundingPhase(db);
+      return (await overallFundedCapPence(db, phase)) - (await sumAllTime(db, undefined, phase.liveSince)) / 1000;
+    })(),
   ];
   limits.push(opts.projectId ? (await projectAiBudget(db, opts.projectId)).remainingPence : (await salesPot(db)).remainingPence);
   return Math.max(0, Math.min(...limits));
@@ -143,6 +175,7 @@ export async function assertAgentMayRun(
   if (!cfg.enabled) throw new PolicyError("AGENT_PAUSED", `Agent ${agent} is paused: ${cfg.pausedReason ?? "by owner"}`);
 
   const settings = await loadSettings(db);
+  const phase = await fundingPhase(db);
   const project = opts.projectId ? await projectAiBudget(db, opts.projectId) : undefined;
   const pot = opts.projectId ? undefined : await salesPot(db);
   const decision = evaluateBudget({
@@ -150,8 +183,8 @@ export async function assertAgentMayRun(
     agentDailyCapPence: cfg.dailyCapPence,
     globalSpentMonthMillipence: await sumCost(db, "month", now),
     globalMonthlyCapPence: settings.monthlyAiCapPence,
-    allTimeSpentMillipence: await sumAllTime(db),
-    fundedCapPence: fundedAiCapPence(await clearedRevenuePence(db), settings.aiRevenueShareBp, settings.aiSeedPence),
+    allTimeSpentMillipence: await sumAllTime(db, undefined, phase.liveSince),
+    fundedCapPence: await overallFundedCapPence(db, phase),
     project: project && { spentMillipence: project.spentPence * 1000, capPence: project.capPence },
     salesPot: pot && { spentPence: pot.spentPence, capPence: pot.capPence },
   });

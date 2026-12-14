@@ -114,6 +114,16 @@ async function setQuoteStatus(db: Executor, quoteId: string, from: string, to: Q
   await audit(db, { actor, action: "quote.status", entityType: "quote", entityId: quoteId, data: { from, to } });
 }
 
+/** A sent quote that's past its 30 days (terms 3.1). False if it was already answered. */
+export async function expireQuote(db: Db, quoteId: string, actor: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [q] = await tx.select().from(schema.quotes).where(eq(schema.quotes.id, quoteId)).for("update");
+    if (q?.status !== "sent") return false;
+    await setQuoteStatus(tx, quoteId, "sent", "expired", actor);
+    return true;
+  });
+}
+
 /** All quotes and lines of an engagement, in the shape the policy engine reads. */
 export async function loadEngagementQuotes(db: Executor, engagementId: string): Promise<ValueQuote[]> {
   const qs = await db.select().from(schema.quotes).where(eq(schema.quotes.engagementId, engagementId));
@@ -326,7 +336,15 @@ export async function acceptQuote(db: Db, quoteId: string, actor: string): Promi
  */
 export async function recordPayment(
   db: Db,
-  p: { engagementId: string; kind: "deposit" | "final" | "recurring"; amountPence: number; status: "pending" | "succeeded" | "failed" | "refunded" | "disputed"; providerRef: string },
+  p: {
+    engagementId: string;
+    kind: "deposit" | "final" | "recurring";
+    amountPence: number;
+    status: "pending" | "succeeded" | "failed" | "refunded" | "disputed";
+    providerRef: string;
+    /** From Stripe's event; false for test mode. A later event never changes it. */
+    livemode?: boolean;
+  },
   actor: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
@@ -335,7 +353,7 @@ export async function recordPayment(
       if (existing.status === p.status) return;
       await tx.update(schema.payments).set({ status: p.status }).where(eq(schema.payments.id, existing.id));
     } else {
-      await tx.insert(schema.payments).values(p);
+      await tx.insert(schema.payments).values({ ...p, livemode: p.livemode ?? true });
     }
     await audit(tx, { actor, action: "payment.recorded", entityType: "engagement", entityId: p.engagementId, data: p });
     if (p.kind === "deposit" && p.status === "succeeded") {

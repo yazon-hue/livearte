@@ -2,7 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { schema, type Executor } from "@livearte/db";
 import { issuePortalLink } from "../commands/portal";
 import { quoteView } from "../commands/sales";
-import { revisionSummary } from "../commands/review";
+import { latestPassingBuild, revisionSummary } from "../commands/review";
 
 export interface OutgoingEmail {
   to: string;
@@ -90,6 +90,29 @@ export async function composeCustomerEmail(db: Executor, kind: string, payload: 
         ].join("\n"),
       };
     }
+    case "email.reminder": {
+      if (payload.stage !== "quote") return composeProjectEmail(db, kind, payload as Record<string, unknown> & { projectId: string }, ctx, base);
+      const v = await quoteView(db, String(payload.quoteId));
+      const { contact } = await customerContact(db, v.quote.engagementId);
+      const link = `${base}/portal/${await issuePortalLink(db, v.quote.engagementId, "system:email")}`;
+      const until = new Date(v.quote.sentAt!.getTime() + 30 * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+      return {
+        to: contact.email,
+        subject: `Your website quote for ${v.account.name}`,
+        text: [
+          `Hi ${firstName(contact.name)},`,
+          ``,
+          `Just checking the quote reached you: ${gbp(v.totals.oneOffPence)} for your ${v.package?.name ? `${v.package.name} ` : ""}website. It's valid until ${until}.`,
+          ``,
+          `If you'd like to go ahead, you can accept it here:`,
+          link,
+          ``,
+          `If the timing's wrong or you have questions, just reply.`,
+          ``,
+          signOff(ctx),
+        ].join("\n"),
+      };
+    }
     case "email.approval_lapsed": {
       const { contact } = await customerContact(db, String(payload.engagementId));
       return {
@@ -151,6 +174,37 @@ async function composeProjectEmail(db: Executor, kind: string, payload: Record<s
         rounds,
         ``,
         `When you're happy, approve it here, or tell us what to change:`,
+        await portal(),
+      ]);
+    }
+    case "email.reminder": {
+      if (payload.stage === "details")
+        return mail(`Your website is waiting for a few details`, [
+          `We're ready to start on the website for ${account.name}. We just need your details first: your services and prices, a few reviews and some photos if you have them.`,
+          ``,
+          `You can fill them in here, and save and come back:`,
+          `${await portal()}/details`,
+          ``,
+          `If it's easier to talk it through, reply with a good time to call.`,
+        ]);
+      if (payload.stage === "review") {
+        const b = await latestPassingBuild(db, p.id);
+        const deadline = typeof payload.completesOn === "string" ? new Date(payload.completesOn).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : null;
+        return mail(`Your website preview is waiting for you`, [
+          `Your website for ${account.name} is ready to look at:`,
+          b?.previewUrl ?? "(the preview link is on your page)",
+          ``,
+          `Approve it, or tell us what to change, here:`,
+          await portal(),
+          ...(deadline ? [``, `That was the last round of changes in your package. If we don't hear from you by ${deadline}, we'll take the site as approved, as our terms say, and the balance will be due.`] : []),
+        ]);
+      }
+      const [q] = await db.select().from(schema.quotes).where(and(eq(schema.quotes.engagementId, p.engagementId), eq(schema.quotes.status, "accepted")));
+      const balance = q ? (await quoteView(db, q.id)).totals.balancePence : null;
+      return mail(`The balance for your website`, [
+        `A reminder that ${balance !== null ? `the balance of ${gbp(balance)}` : "the balance"} for your website is due. Your site goes live as soon as it clears.`,
+        ``,
+        `You can pay securely here:`,
         await portal(),
       ]);
     }
@@ -246,3 +300,4 @@ async function composeProjectEmail(db: Executor, kind: string, payload: Record<s
       throw new Error(`No email template for ${kind}`);
   }
 }
+

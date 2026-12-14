@@ -127,7 +127,8 @@ export function aftercareHandlers(deps: AftercareDeps): Record<string, TaskHandl
         const dir = mkdtempSync(join(tmpdir(), "la-publish-"));
         writeFileSync(join(dir, "site.tar.gz"), await deps.store.get(`${build.artifactKey}/site.tar.gz`));
         mkdirSync(join(dir, "site"));
-        execFileSync("tar", ["-xzf", join(dir, "site.tar.gz"), "-C", join(dir, "site")]);
+        // Relative paths: GNU tar would read "C:\\..." as a remote host on Windows.
+        execFileSync("tar", ["-xzf", "site.tar.gz", "-C", "site"], { cwd: dir });
         const url = await deps.publish(join(dir, "site"), await pagesProject(db, projectId));
         const r = await markPublished(db, projectId, { buildId, url }, "agent:delivery");
         return { url, ...r };

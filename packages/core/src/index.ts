@@ -38,6 +38,8 @@ export * from "./policy/schedule";
 export * from "./ops/roles";
 export * from "./commands/replies";
 export * from "./commands/owner";
+export * from "./commands/chasers";
+export * from "./policy/chasers";
 export * from "./commands/owner-auth";
 export * from "./reports/metrics";
 export * from "./reports/reconcile";

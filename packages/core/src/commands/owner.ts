@@ -2,9 +2,11 @@ import { asc, desc, eq } from "drizzle-orm";
 import { schema, type Db, type Executor } from "@livearte/db";
 import { NotFoundError, PolicyError } from "../errors";
 import { ValidationError } from "./delivery";
-import { AGENTS, pauseAgent, resumeAgent, type AgentName } from "../ops/agents";
+import { AGENTS, fundingPhase, pauseAgent, resumeAgent, type AgentName } from "../ops/agents";
+import { MAX_TEST_ALLOWANCE_PENCE } from "../policy/gate";
 import { audit } from "../ops/audit";
-import { enqueueTask } from "../ops/tasks";
+import { enqueueTask, retryStoppedTask } from "../ops/tasks";
+import { resolveEscalation } from "../ops/escalations";
 import { assertOwner } from "../ops/roles";
 import { TASK_TYPES } from "./delivery";
 import { transitionProject } from "./projects";
@@ -116,6 +118,22 @@ export async function setAgentDailyCap(db: Executor, agent: string, capPence: nu
   await audit(db, { actor, action: "agent.cap", data: { agent: a, capPence } });
 }
 
+/**
+ * The owner's AI allowance for the test run (owner decision, 14 Dec 2026: at most £15). It can
+ * only be set before the first live payment; after that the business runs on customer money only.
+ */
+export async function setTestAllowance(db: Executor, pence: number, actor: string): Promise<void> {
+  assertOwner(actor, "set the test run allowance");
+  if (!Number.isInteger(pence) || pence < 0 || pence > MAX_TEST_ALLOWANCE_PENCE)
+    throw new ValidationError("The test allowance must be between £0 and £15", [issue("testAllowancePence", "£0–£15")]);
+  if ((await fundingPhase(db)).liveSince) throw new PolicyError("NOT_ALLOWED", "You're live: AI is paid only from customer money now");
+  await db
+    .insert(schema.policySettings)
+    .values({ key: "test_allowance_pence", value: pence })
+    .onConflictDoUpdate({ target: schema.policySettings.key, set: { value: pence, updatedAt: new Date() } });
+  await audit(db, { actor, action: "funding.test_allowance", data: { pence } });
+}
+
 export async function listSuppressions(db: Executor, limit = 200) {
   return db.select().from(schema.suppressionList).orderBy(desc(schema.suppressionList.createdAt)).limit(limit);
 }
@@ -138,6 +156,15 @@ export async function cancelProject(db: Db, projectId: string, actor: string): P
 export async function resumeProject(db: Db, projectId: string, to: "requirements" | "brief" | "building" | "qa" | "client_review" | "final_payment", actor: string): Promise<void> {
   assertOwner(actor, "resume a project");
   await transitionProject(db, projectId, to, actor);
+}
+
+/** Try a stopped task again (after an outage, say). Its alert is closed; a new failure raises a new one. */
+export async function retryTask(db: Db, taskId: string, actor: string): Promise<void> {
+  assertOwner(actor, "retry a task");
+  const t = await retryStoppedTask(db, taskId);
+  if (!t) throw new PolicyError("NOT_ALLOWED", "That task isn't stopped, so there's nothing to retry");
+  await resolveEscalation(db, `task:${t.id}`);
+  await audit(db, { actor, action: "task.retried", entityType: t.entityType ?? "task", entityId: t.entityId ?? t.id, data: { taskId: t.id, type: t.type, lastError: t.lastError } });
 }
 
 /**

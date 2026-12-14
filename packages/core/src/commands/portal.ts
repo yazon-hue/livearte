@@ -63,9 +63,10 @@ export async function acceptQuoteWithTerms(
   return view.totals;
 }
 
-type PaymentEvent =
+type PaymentEvent = (
   | { status: "succeeded" | "failed"; kind: "deposit" | "final"; engagementId: string; quoteId: string; amountPence: number; expectedPence: number; providerRef: string }
-  | { status: "refunded" | "disputed"; amountPence: number; providerRef: string };
+  | { status: "refunded" | "disputed"; amountPence: number; providerRef: string }
+) & { livemode?: boolean };
 
 /**
  * Apply a verified payment event (from the Stripe webhook). Money is only "cleared" when the
@@ -93,7 +94,7 @@ export async function applyPaymentEvent(db: Db, ev: PaymentEvent, actor: string)
 
   if (ev.status === "succeeded" && (ev.amountPence !== due || ev.expectedPence !== due)) {
     // Real money, but not what was asked for: hold it as pending so it can't start work.
-    await recordPayment(db, { engagementId: ev.engagementId, kind: ev.kind, amountPence: ev.amountPence, status: "pending", providerRef: ev.providerRef }, actor);
+    await recordPayment(db, { engagementId: ev.engagementId, kind: ev.kind, amountPence: ev.amountPence, status: "pending", providerRef: ev.providerRef, livemode: ev.livemode }, actor);
     await raiseEscalation(db, {
       kind: "payment_amount_mismatch",
       summary: `Received £${(ev.amountPence / 100).toFixed(2)} for a ${ev.kind} of £${(due / 100).toFixed(2)}. Held until you check it.`,
@@ -104,7 +105,7 @@ export async function applyPaymentEvent(db: Db, ev: PaymentEvent, actor: string)
     return { outcome: "held_amount_mismatch" };
   }
 
-  await recordPayment(db, { engagementId: ev.engagementId, kind: ev.kind, amountPence: ev.amountPence, status: ev.status, providerRef: ev.providerRef }, actor);
+  await recordPayment(db, { engagementId: ev.engagementId, kind: ev.kind, amountPence: ev.amountPence, status: ev.status, providerRef: ev.providerRef, livemode: ev.livemode }, actor);
   if (ev.status !== "succeeded") return { outcome: ev.status };
   if (ev.kind === "final") {
     const project = await projectForEngagement(db, ev.engagementId);

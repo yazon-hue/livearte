@@ -17,6 +17,11 @@ export interface PolicySettings {
   projectAiCeilingPence: number;
   /** Share of cleared customer money for selling: prospecting and outreach AI, and letters. */
   salesPotShareBp: number;
+  /**
+   * AI the owner allows for the test run before going live (owner decision, 14 Dec 2026: up to
+   * £15). It counts only until the first live Stripe payment, then never again.
+   */
+  testAllowancePence: number;
 }
 
 export const DEFAULT_SETTINGS: PolicySettings = {
@@ -31,7 +36,11 @@ export const DEFAULT_SETTINGS: PolicySettings = {
   projectAiShareBp: 1_000,
   projectAiCeilingPence: 5_000,
   salesPotShareBp: 500,
+  testAllowancePence: 0,
 };
+
+/** The most the owner may allow for the test run. */
+export const MAX_TEST_ALLOWANCE_PENCE = 1_500;
 
 export interface ApprovalRecord {
   status: "pending" | "approved" | "rejected" | "expired";

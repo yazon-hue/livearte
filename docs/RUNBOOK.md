@@ -56,12 +56,22 @@ You need these accounts. Each step says exactly what to copy where.
 - **Roll back a bad deploy:** Railway → service → Deployments → pick the previous one → Redeploy.
 - **Database:** Railway takes automatic backups. The nightly off-site backup to Cloudflare R2 arrives in M1.
 - **Tested locally in M0:** the worker was force-killed mid-run and restarted, and its schedule carried on by itself.
+- **What a restart does to work in progress (tested in M8):**
+  - A task whose worker died is taken back by the watchdog within 5 minutes and run again. A build that was running is marked "abandoned" so it doesn't show as a ghost, and the new attempt starts fresh. If the dead worker's build somehow finishes late, its result is ignored.
+  - An email that was mid-send when the worker died is never sent again (it might have gone). One that never reached the mail server is retried in the next window.
+  - Daily jobs that were missed (reports, reminders) run at their next scheduled time. A customer gets one reminder, not a pile, however long the worker was down.
+- **If Claude is down or overloaded:** each call is retried twice by Anthropic's client, then the task backs off and retries (up to its attempts) before you get one alert. Nothing is lost: the project waits where it was. When Claude is back, open the project and press **Try again** under "Stopped work". Only you can do this.
+- **If the mail server is down:** customer emails wait in the outbox and retry with growing gaps; after 6 failed tries you get an alert. Outreach waits for the next sending window.
 
 ## 5. Updating the system
 
-1. Make changes on this PC (with Claude Code) and run `pnpm lint; pnpm typecheck; pnpm test; pnpm build`.
-2. For a schema change, edit `packages/db/src/schema.ts`, run `pnpm db:generate`, and commit the new file in `packages/db/migrations/`.
-3. Push to `main`. CI checks the change and Railway deploys it.
+1. Make changes on this PC (with Claude Code) and run `pnpm lint; pnpm typecheck; pnpm test; pnpm build`. The tests need the local database (`pnpm db:local`) and take a few minutes, because QA runs a real browser.
+2. For a schema change, edit `packages/db/src/schema.ts`, run `pnpm db:generate`, and commit the new file in `packages/db/migrations/`. Migrations must only add things (new tables, new columns with defaults): the old version keeps running against the new database until the deploy finishes.
+3. Push to `main`. CI checks the change and Railway deploys it. The worker runs the migrations first; if they fail, nothing changes.
+4. Watch the dashboard's System page until each service shows the new version, then check Sentry for new errors over the next hour.
+5. If it's wrong, roll back in Railway (section 4). A rolled-back worker can run against a newer database, because migrations only add.
+
+Deploying while a build is running is safe: the worker finishes in-flight jobs for up to 30 seconds, and anything longer is picked up again after the restart, as above.
 
 ## 6. Secrets
 
@@ -291,7 +301,26 @@ If the agent offered a package and they want it, the quote is sent once the answ
 
 Remove `DASHBOARD_USER` and `DASHBOARD_PASSWORD` from the dashboard service: they're no longer used. Add your running costs (Railway, Workspace, domains, the ICO fee as £4.33 a month) in Settings so profit is real.
 
-## 14. Known limits at this stage
+## 14. The test run and going live (M8)
+
+The go-live checklist is `docs/GO-LIVE.md`. It lists what's tested, the accounts to set up, the 48-hour test run and its pass criteria, and the steps to go live, with a place for your sign-off.
+
+**Test mode.** Until the live Stripe keys go in, the system runs on Stripe's test keys. Test payments are recorded as test payments: they show separately on Money, count as £0 cash, and never fund AI. Once a live key (`sk_live_…`) is set, any test-mode event Stripe sends is ignored.
+
+**The test allowance.** With no real revenue the funding rule would stop every agent, so the test run would prove nothing. Settings → **Test run** lets you allow up to £15 of AI, once. It's shown on the Agents page while it lasts. It works only until the first real payment arrives; after that it's gone for good, the setting can't be changed, and spending in the test period doesn't count against real money. Only you can set it.
+
+**Chasing quiet customers.** At 10:00 every day (`customers.chase`):
+
+| Waiting on the customer for | Reminder emails | You're told | Then |
+|---|---|---|---|
+| Accepting a quote | day 7 | — | The quote closes on day 30 (terms 3.1) |
+| Their details | days 3 and 10 | day 21 | It waits; the terms allow closing after 60 days, which is your call |
+| Reviewing their preview | days 5 and 12 | day 30 | After the last round of changes, the site counts as approved on day 14 and the balance is due (terms 5.5). With rounds left it just waits. |
+| Paying the balance | days 3 and 10 | day 14 (the watchdog) | — |
+
+Each reminder is sent once per wait. A change to a live site under the care plan is never approved on the customer's behalf.
+
+## 15. Known limits at this stage
 
 - Passkey sign-in has been tested in code (challenges, sessions, expiry, limits) but not yet with a real phone against the deployed domain. The first sign-in on Railway is the proof; the email link always works as a fallback.
 - QA runs inside the worker. A separate QA runner service is only worth adding if builds queue behind QA.
@@ -313,3 +342,6 @@ Remove `DASHBOARD_USER` and `DASHBOARD_PASSWORD` from the dashboard service: the
 - The privacy notice promises retention periods (unaccepted quotes 2 years, records 6 years, uploads 12 months after launch). Nothing deletes data automatically yet, so until an automatic clean-up is built, deleting on time is a manual job.
 - When Livearte becomes a limited company, update section 1 of the terms and "Who we are" in the privacy notice, the portal footer in `apps/api/src/html.ts`, and both versions.
 - The Railway build now installs Chromium (`playwright install --with-deps chromium`). This is unverified on Railway until the first deploy.
+- Phase 9 and the chaos tests run locally with stand-ins for the outside services. The 48-hour test run on Railway (`docs/GO-LIVE.md`) is the first time they all meet the real ones.
+- If a worker dies during a build, the abandoned Managed Agents session keeps running until it reaches its own limit, and is paid for. The Builder's per-session spending cap still applies.
+- Projects waiting on details for more than 60 days aren't closed automatically: you're told on day 21 and decide.
