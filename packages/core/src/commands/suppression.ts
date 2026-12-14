@@ -3,7 +3,7 @@ import { schema, type Executor } from "@livearte/db";
 import { emailDomain, normaliseCompanyNumber, normaliseDomain, normaliseEmail, normalisePhoneUk } from "../policy/normalise";
 import { audit } from "../ops/audit";
 
-type SuppressionType = "email" | "domain" | "phone" | "company_number";
+type SuppressionType = "email" | "domain" | "phone" | "company_number" | "place_id";
 
 function normalise(type: SuppressionType, value: string): string | null {
   switch (type) {
@@ -15,6 +15,8 @@ function normalise(type: SuppressionType, value: string): string | null {
       return normalisePhoneUk(value);
     case "company_number":
       return normaliseCompanyNumber(value);
+    case "place_id":
+      return value.trim() || null;
   }
 }
 
@@ -39,7 +41,7 @@ export async function suppress(
  */
 export async function isSuppressed(
   db: Executor,
-  target: { email?: string | null; domain?: string | null; phone?: string | null; companyNumber?: string | null },
+  target: { email?: string | null; domain?: string | null; phone?: string | null; companyNumber?: string | null; placeId?: string | null },
 ): Promise<boolean> {
   const checks: { type: SuppressionType; value: string }[] = [];
   if (target.email) {
@@ -53,6 +55,7 @@ export async function isSuppressed(
     if (p) checks.push({ type: "phone", value: p });
   }
   if (target.companyNumber) checks.push({ type: "company_number", value: normaliseCompanyNumber(target.companyNumber) });
+  if (target.placeId?.trim()) checks.push({ type: "place_id", value: target.placeId.trim() });
   if (checks.length === 0) return false;
 
   const rows = await db

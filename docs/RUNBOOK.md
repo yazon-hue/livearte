@@ -192,7 +192,46 @@ Until each one is set, nothing pretends to work: a missing Porkbun key leaves th
 
 **Trying it locally:** `scripts/demo-customer.ts` now also adds "Poole Joinery (demo)", whose first build has passed QA, so you can see the review page, send changes and approve.
 
-## 12. Known limits at this stage
+## 12. Finding customers (M6)
+
+**What runs, and when (UK time):**
+
+| When | Job | What it does | Costs |
+|---|---|---|---|
+| 07:00 daily | `prospecting.discover` | Searches Google Maps for your sectors (trades: plumbers, electricians, builders and so on; retail: florists, salons, boutiques and so on) within 30 miles of Bournemouth, up to 20 new businesses a day. Keeps only the listing's id and website. Skips anyone already known, anyone who opted out, closed businesses and anything out of area. | Free within Google's 1,000 searches a month; capped at 900 |
+| as found | `bd.research` | Visits the homepage and contact page once (robots.txt respected), runs Google's PageSpeed test, looks up the company number on Companies House, scores 0–100 and decides: **email** (active Ltd/LLP/PLC with an address on their own domain), **letter** (everyone else with a postal address) or **none**. Plain code, no AI. | £0 |
+| 08:00 daily | `outreach.plan` | Asks the Sales agent for up to 10 drafts a day (best scores first), schedules follow-ups at +5 and +7 days, closes prospects after +10 days, and pauses selling if bounces pass 5%. | Sales agent, paid from the selling pot |
+| 09:30 and 13:30 weekdays | `outreach.send` | Live mode only: sends queued emails within the day's cap and posts letters within the monthly letter budget. Every message is re-checked against the opt-out list just before it goes. | Letters about £1 each, from the selling pot |
+| every 5 minutes | `outreach.inbox` | Reads the outreach mailbox: bounces and "stop" replies suppress at once; other replies are sorted by the Sales agent. Anything interested or a question comes to you on Telegram and the Approval Centre. **You reply yourself, from the mailbox.** | Small, from the selling pot |
+
+**The Sales agent** writes as you, "Vincent", and never mentions AI (your decision, 14 Dec 2026). It sees only our fixed-wording audit findings and the approved claims, never the prospect's page text, so text planted on a website can't steer it. Code then checks every draft: no number, price, link or email address that isn't in our facts, no reviews, awards, discounts, "free", urgency, fake "Re:" or pretend earlier contact, the right length, and none of the banned words from the website standard. A failing draft gets one rewrite with the reasons; if that fails too, it's blocked and shown to you with why. Your signature, trading address, where we found them, the stop link and the privacy link are added by code.
+
+**The selling pot.** 5% of every cleared customer payment (`sales_pot_share_bp`, default 500) pays for the Sales agent and letters. Before the first sale it's empty, so no drafting happens; finding and researching businesses still runs, because it costs nothing. When the pot is empty you get one alert and selling waits for the next payment.
+
+**Shadow mode first (the M6 exit test).** Outreach starts in shadow mode: drafts appear on **Dashboard → Outreach** and nothing is sent. Mark each one "I'd send this" or "Not good enough" (with a note if you like). **Start live sending** unlocks only when all four are true:
+1. at least 14 days since the first draft;
+2. at least 20 drafts reviewed;
+3. at least 90% of the latest 20 reviewed drafts were good;
+4. your ICO registration number is entered on the Outreach page.
+
+Going live starts the mailbox warm-up: 5 emails a day in week 1, 10 in week 2, 15 in week 3, 20 in week 4, then your cap (25 by default; changeable on the Outreach page). You can go back to shadow or turn outreach off at any time.
+
+**Opt-outs.** Every email has a `List-Unsubscribe` header (one click in Gmail and Apple Mail) and a link to `/u/<message id>` on the portal; every letter carries an 8-character stop code for `/stop`. Either one cancels anything queued and suppresses the email, website, company number and Maps listing. If someone phones or tells you in person, enter their email or website under "Someone asked you not to contact them" on the Outreach page.
+
+**To switch it on (one time):**
+
+| What | Where to get it | Variables | Service |
+|---|---|---|---|
+| Google Places and PageSpeed | console.cloud.google.com: create a project, enable **Places API (New)** and **PageSpeed Insights API**, add a billing account (needed even for the free allowance), then APIs & Services → Credentials → Create API key. Restrict the key to those two APIs. Set a budget alert at £1 so a mistake can't cost money. | `GOOGLE_PLACES_API_KEY`, optionally `PAGESPEED_API_KEY` (the same key works; without one PageSpeed runs with a low shared quota) | worker |
+| Companies House | developer.company-information.service.gov.uk: register, create an application, add a **REST** API key (live). Free. | `COMPANIES_HOUSE_API_KEY` | worker |
+| ICO registration | ico.org.uk/fee: the data protection fee, £52 a year for a sole trader (tier 1, if paid by direct debit). Legally needed before you market to anyone. Enter the number on the Outreach page. | — | — |
+| Outreach domain and mailbox (after the first sale) | Buy a separate domain such as `livearte-mail.co.uk` (about £10 a year) so a complaint can never hurt `livearte` email, then add it to Google Workspace (Business Starter, about £7 a month). In the domain's DNS add Google's MX records, SPF (`v=spf1 include:_spf.google.com ~all`), DKIM (Workspace admin → Apps → Gmail → Authenticate email), and DMARC (`v=DMARC1; p=none; rua=mailto:<your address>`). Create the mailbox, turn on 2-step verification, then create an app password. | `OUTREACH_SMTP_USER` (the mailbox address), `OUTREACH_SMTP_PASSWORD` (the app password), optionally `OUTREACH_SMTP_HOST` and `OUTREACH_IMAP_HOST` (defaults smtp.gmail.com and imap.gmail.com) and `OUTREACH_FROM_NAME` (default "Vincent Reineke") | worker |
+| Stannp (letters) | stannp.com: create an account, verify it, add credit, then Settings → API → copy the key. Send a test letter first: the account's test mode is free and posts nothing. Then set a monthly letter budget on the Outreach page (it's £0 until you do, so no letters go). | `STANNP_API_KEY` | worker |
+| Portal address for links | Already set for M4. The worker now needs it too, for the stop links in emails and letters. | `PUBLIC_PORTAL_URL` | worker |
+
+Until each one is set, nothing pretends to work: a missing key stops that step and raises one alert naming the variable, and the rest carries on.
+
+## 13. Known limits at this stage
 
 - Until M7, the dashboard uses a single password (HTTP Basic over HTTPS). M7 replaces it with passkey sign-in.
 - QA runs inside the worker. A separate QA runner service is only worth adding if builds queue behind QA.
@@ -202,6 +241,12 @@ Until each one is set, nothing pretends to work: a missing Porkbun key leaves th
 - Domain renewals: the registration date and expiry are recorded, but renewal billing and the reminder email aren't built yet. Porkbun's own renewal settings apply in the meantime, so check them in your Porkbun account before the first anniversary (December 2027 at the earliest).
 - The care plan's "30 minutes of changes a month" is enforced as two change requests a month; there's no time tracking.
 - A help request outside the portal (a reply to an email) still lands in your Gmail rather than becoming a ticket, until the CRM agent reads email.
+- **Outreach (M6)** hasn't run against Google, Companies House, Stannp or a real mailbox: it's tested locally with stand-ins for all of them. Shadow mode is the first real test.
+- Replies to outreach are sorted and you're told, but nothing answers them: you reply yourself from the outreach mailbox, and log a lead with the manual lead form when someone is interested.
+- We keep the website address from Google Maps listings to avoid contacting a business twice. Google's terms allow keeping only the listing id indefinitely; the website is the business's own public address, but a strict reading could object, so ask your solicitor when they review the legitimate interests assessment.
+- Letters aren't screened against the Mailing Preference Service. MPS covers consumers rather than businesses, so this is probably fine for trades and shops, but it isn't checked.
+- Stannp's clear zone (the 62 mm left blank at the top of the letter for their address) and its per-letter price came from their documentation and haven't been checked with a real letter. Each letter's cost is read back from Stannp, and anything over £1.50 raises an alert.
+- The 12-month retention for prospects who didn't become customers isn't automated yet, like the other retention periods above.
 - None of M5 has run against live Stripe, Porkbun or Cloudflare yet: all of it is tested locally with stand-ins for those three services. The first real go-live is the proof.
 - The privacy notice promises retention periods (unaccepted quotes 2 years, records 6 years, uploads 12 months after launch). Nothing deletes data automatically yet, so until an automatic clean-up is built, deleting on time is a manual job.
 - When Livearte becomes a limited company, update section 1 of the terms and "Who we are" in the privacy notice, the portal footer in `apps/api/src/html.ts`, and both versions.

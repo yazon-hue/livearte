@@ -2,7 +2,7 @@
 export class PolicyError extends Error {
   constructor(
     readonly code: "APPROVAL_REQUIRED" | "NOT_AUTONOMOUS" | "BUDGET_EXCEEDED" | "SUPPRESSED" | "DEPOSIT_REQUIRED" | "AGENT_PAUSED" | "UNFUNDED"
-    | "BALANCE_REQUIRED",
+    | "BALANCE_REQUIRED" | "NOT_ALLOWED",
     message: string,
   ) {
     super(message);

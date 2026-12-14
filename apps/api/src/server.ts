@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from "fastify";
+import { registerOptOut } from "./optout";
 import { registerPortal, type PortalDeps } from "./portal";
 
 export interface ServerDeps {
@@ -31,6 +32,9 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     return { status: "ok", db: true };
   });
 
-  if (deps.portal) registerPortal(app, deps.portal);
+  if (deps.portal) {
+    registerPortal(app, deps.portal);
+    registerOptOut(app, deps.portal.db);
+  }
   return app;
 }

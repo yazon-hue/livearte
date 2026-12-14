@@ -33,6 +33,9 @@ export const TASK_TYPES = {
   connectDomain: "delivery.connect_domain",
   checkDomain: "delivery.check_domain",
   answerTicket: "delivery.answer_ticket",
+  researchProspect: "bd.research",
+  draftOutreach: "sales.draft",
+  classifyReply: "sales.classify_reply",
 } as const;
 
 async function projectRow(db: Executor, projectId: string) {

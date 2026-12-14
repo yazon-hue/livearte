@@ -50,6 +50,18 @@ export const accounts = pgTable(
     phoneE164: text("phone_e164"),
     postcode: text("postcode"),
     sector: text("sector"),
+    /** Where we found them. Google Places content is never stored here, only the place id (Google's terms). */
+    source: text("source").notNull().default("manual"),
+    /** Companies House status (active, dissolved…), when the business is a registered company. */
+    companyStatus: text("company_status"),
+    town: text("town"),
+    /** 0–100: how much a new website would help them, from our own audit. */
+    leadScore: integer("lead_score"),
+    /** How we may contact them under PECR: email (corporate subscribers only), letter, or none. */
+    leadChannel: text("lead_channel"),
+    leadReasons: jsonb("lead_reasons"),
+    researchedAt: timestamp("researched_at", { withTimezone: true }),
+    lastContactedAt: timestamp("last_contacted_at", { withTimezone: true }),
     kind: text("kind").notNull().default("prospect"),
     prospectStatus: text("prospect_status").notNull().default("discovered"),
     statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
@@ -63,6 +75,10 @@ export const accounts = pgTable(
     uniqueIndex("accounts_phone_uq").on(t.phoneE164),
     check("accounts_legal_form_ck", sql`${t.legalForm} in ('ltd','llp','plc','sole_trader','partnership','other','unknown')`),
     check("accounts_kind_ck", sql`${t.kind} in ('prospect','customer')`),
+    check("accounts_source_ck", sql`${t.source} in ('manual','places','companies_house')`),
+    check("accounts_lead_channel_ck", sql`${t.leadChannel} is null or ${t.leadChannel} in ('email','letter','none')`),
+    check("accounts_lead_score_ck", sql`${t.leadScore} is null or ${t.leadScore} between 0 and 100`),
+    index("accounts_prospect_idx").on(t.kind, t.prospectStatus),
   ],
 );
 
@@ -95,7 +111,7 @@ export const suppressionList = pgTable(
   },
   (t) => [
     uniqueIndex("suppression_type_value_uq").on(t.type, t.value),
-    check("suppression_type_ck", sql`${t.type} in ('email','domain','phone','company_number')`),
+    check("suppression_type_ck", sql`${t.type} in ('email','domain','phone','company_number','place_id')`),
   ],
 );
 
@@ -698,4 +714,168 @@ export const supportTickets = pgTable(
     check("support_tickets_status_ck", sql`${t.status} in ('open','answered','escalated','closed')`),
     check("support_tickets_body_ck", sql`length(${t.body}) between 1 and 4000`),
   ],
+);
+
+/* ───────────────────────────── Prospecting and outreach (M6) ───────────────────────────── */
+
+/**
+ * What we saw on a prospect's own website. Our observations only: Google Places content
+ * (name, address, phone) is fetched when needed and never stored (Google's terms).
+ */
+export const siteAudits = pgTable(
+  "site_audits",
+  {
+    id: id(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    /** ok, no_site (none listed), unreachable, or blocked (robots.txt asks us not to). */
+    status: text("status").notNull(),
+    url: text("url"),
+    httpStatus: integer("http_status"),
+    https: boolean("https"),
+    mobileViewport: boolean("mobile_viewport"),
+    /** Google PageSpeed Insights mobile performance, 0–100. Null when it couldn't be measured. */
+    performance: integer("performance"),
+    lcpMs: integer("lcp_ms"),
+    copyrightYear: integer("copyright_year"),
+    hasContactForm: boolean("has_contact_form"),
+    /** Business email addresses published on their own site. */
+    emails: jsonb("emails").notNull().default([]),
+    /** The company number their site shows (UK law requires companies to publish it). */
+    companyNumber: text("company_number"),
+    /** Facts the Sales agent may cite, each with a stable key: [{ key, detail }]. */
+    findings: jsonb("findings").notNull().default([]),
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("site_audits_account_idx").on(t.accountId, t.createdAt),
+    check("site_audits_status_ck", sql`${t.status} in ('ok','no_site','unreachable','blocked')`),
+  ],
+);
+
+/** Why we may contact a prospect (UK GDPR Article 6(1)(f)), recorded before the first contact. */
+export const lawfulBasisRecords = pgTable(
+  "lawful_basis_records",
+  {
+    id: id(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    channel: text("channel").notNull(),
+    basis: text("basis").notNull().default("legitimate_interests"),
+    /** The version of docs/legal/legitimate-interests-assessment.md that applied. */
+    assessmentVersion: text("assessment_version").notNull(),
+    /** For email: why PECR allows it (the company number and its type). */
+    detail: jsonb("detail").notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("lawful_basis_account_channel_uq").on(t.accountId, t.channel)],
+);
+
+/** Approved facts about Livearte. The Sales agent may state these and nothing else about us. */
+export const claims = pgTable("claims", {
+  id: text("id").primaryKey(),
+  text: text("text").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+/**
+ * Every outreach email and letter, from draft to sent. In shadow mode drafts go to the owner and
+ * nothing is sent. One message per prospect, channel, step and mode, so nobody is written to twice.
+ */
+export const outreachMessages = pgTable(
+  "outreach_messages",
+  {
+    id: id(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    channel: text("channel").notNull(),
+    /** 0 = first contact, 1 and 2 = follow-ups (email only). */
+    step: integer("step").notNull(),
+    /** shadow (drafted for the owner, never sent) or live. */
+    mode: text("mode").notNull(),
+    /**
+     * shadow, queued, sending, sent, failed, cancelled (opted out, replied…) or blocked (a rule stopped
+     * it). "sending" is written before the email or letter goes, so a crash can never send it twice.
+     */
+    status: text("status").notNull(),
+    toEmail: text("to_email"),
+    subject: text("subject"),
+    body: text("body").notNull(),
+    factsUsed: jsonb("facts_used").notNull().default([]),
+    claimsUsed: jsonb("claims_used").notNull().default([]),
+    /**
+     * The code printed on a letter for opting out by hand. Emails don't need one: their opt-out link
+     * carries this row's random id, which nobody can guess.
+     */
+    stopCode: text("stop_code"),
+    sendAfter: timestamp("send_after", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** Email Message-ID, or the printer's letter id. */
+    providerRef: text("provider_ref"),
+    costPence: integer("cost_pence").notNull().default(0),
+    error: text("error"),
+    /** The owner's shadow-mode verdict: good or bad, with a note. */
+    review: text("review"),
+    reviewNote: text("review_note"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("outreach_messages_step_uq").on(t.accountId, t.channel, t.step, t.mode),
+    uniqueIndex("outreach_messages_stop_code_uq").on(t.stopCode),
+    uniqueIndex("outreach_messages_provider_ref_uq").on(t.providerRef),
+    index("outreach_messages_due_idx").on(t.status, t.sendAfter),
+    check("outreach_messages_channel_ck", sql`${t.channel} in ('email','letter')`),
+    check("outreach_messages_step_ck", sql`${t.step} between 0 and 2 and (${t.channel} = 'email' or ${t.step} = 0)`),
+    check("outreach_messages_mode_ck", sql`${t.mode} in ('shadow','live')`),
+    check("outreach_messages_status_ck", sql`${t.status} in ('shadow','queued','sending','sent','failed','cancelled','blocked')`),
+    check("outreach_messages_review_ck", sql`${t.review} is null or ${t.review} in ('good','bad')`),
+    check("outreach_messages_email_ck", sql`${t.channel} <> 'email' or (${t.toEmail} is not null and ${t.subject} is not null)`),
+    check("outreach_messages_body_ck", sql`length(${t.body}) between 1 and 6000`),
+  ],
+);
+
+/** Mail arriving in the outreach mailbox: replies, bounces and auto-replies. */
+export const inboundMessages = pgTable(
+  "inbound_messages",
+  {
+    id: id(),
+    /** The email's Message-ID, so a message is only ever handled once. */
+    providerRef: text("provider_ref").notNull(),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
+    outreachMessageId: uuid("outreach_message_id").references(() => outreachMessages.id, { onDelete: "set null" }),
+    fromEmail: text("from_email").notNull(),
+    subject: text("subject"),
+    bodyText: text("body_text").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+    classification: text("classification"),
+    handledAt: timestamp("handled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("inbound_messages_provider_ref_uq").on(t.providerRef),
+    index("inbound_messages_account_idx").on(t.accountId),
+    check(
+      "inbound_messages_class_ck",
+      sql`${t.classification} is null or ${t.classification} in ('bounce','opt_out','auto_reply','interested','not_interested','question','other')`,
+    ),
+  ],
+);
+
+/** Paid API calls we must keep inside free tiers (Google Places), counted per call. */
+export const apiCalls = pgTable(
+  "api_calls",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    provider: text("provider").notNull(),
+    sku: text("sku").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("api_calls_provider_at_idx").on(t.provider, t.sku, t.at)],
 );

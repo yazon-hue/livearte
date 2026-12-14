@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { schema, type Executor } from "@livearte/db";
 import { PolicyError } from "../errors";
 import { costMillipence, evaluateBudget, fundedAiCapPence, projectAiCapPence, type Usage } from "../policy/budget";
@@ -79,6 +79,25 @@ async function projectPaidPence(db: Executor, projectId: string): Promise<number
   return Number(rows[0]?.total ?? 0);
 }
 
+/**
+ * The selling pot: a share of all cleared customer money (5% by default, plus any owner seed),
+ * spent on prospecting and outreach AI (runs with no project) and on posted letters.
+ */
+export async function salesPot(db: Executor): Promise<{ capPence: number; spentPence: number; remainingPence: number }> {
+  const settings = await loadSettings(db);
+  const capPence = fundedAiCapPence(await clearedRevenuePence(db), settings.salesPotShareBp, settings.aiSeedPence);
+  const [ai] = await db
+    .select({ total: sql<string>`coalesce(sum(${schema.agentRuns.costMillipence}), 0)` })
+    .from(schema.agentRuns)
+    .where(isNull(schema.agentRuns.projectId));
+  const [letters] = await db
+    .select({ total: sql<string>`coalesce(sum(${schema.outreachMessages.costPence}), 0)` })
+    .from(schema.outreachMessages)
+    .where(eq(schema.outreachMessages.channel, "letter"));
+  const spentPence = Number(ai?.total ?? 0) / 1000 + Number(letters?.total ?? 0);
+  return { capPence, spentPence, remainingPence: Math.max(0, capPence - spentPence) };
+}
+
 /** What a project's customer has paid for AI, and how much of it is left. */
 export async function projectAiBudget(db: Executor, projectId: string): Promise<{ capPence: number; spentPence: number; remainingPence: number }> {
   const settings = await loadSettings(db);
@@ -101,7 +120,7 @@ export async function agentHeadroomPence(db: Executor, agent: AgentName, opts: {
     settings.monthlyAiCapPence - (await sumCost(db, "month", now)) / 1000,
     fundedAiCapPence(await clearedRevenuePence(db), settings.aiRevenueShareBp, settings.aiSeedPence) - (await sumAllTime(db)) / 1000,
   ];
-  if (opts.projectId) limits.push((await projectAiBudget(db, opts.projectId)).remainingPence);
+  limits.push(opts.projectId ? (await projectAiBudget(db, opts.projectId)).remainingPence : (await salesPot(db)).remainingPence);
   return Math.max(0, Math.min(...limits));
 }
 
@@ -125,6 +144,7 @@ export async function assertAgentMayRun(
 
   const settings = await loadSettings(db);
   const project = opts.projectId ? await projectAiBudget(db, opts.projectId) : undefined;
+  const pot = opts.projectId ? undefined : await salesPot(db);
   const decision = evaluateBudget({
     agentSpentTodayMillipence: await sumCost(db, "day", now, agent),
     agentDailyCapPence: cfg.dailyCapPence,
@@ -133,6 +153,7 @@ export async function assertAgentMayRun(
     allTimeSpentMillipence: await sumAllTime(db),
     fundedCapPence: fundedAiCapPence(await clearedRevenuePence(db), settings.aiRevenueShareBp, settings.aiSeedPence),
     project: project && { spentMillipence: project.spentPence * 1000, capPence: project.capPence },
+    salesPot: pot && { spentPence: pot.spentPence, capPence: pot.capPence },
   });
   if (decision.ok) return { model: cfg.model };
 
@@ -144,6 +165,14 @@ export async function assertAgentMayRun(
       dedupeKey: "ai_unfunded",
     });
     throw new PolicyError("UNFUNDED", `Agent ${agent}: AI spend is only allowed from customer payments, and ${pounds(decision.capPence)} is used up`);
+  }
+  if (decision.scope === "sales_pot") {
+    await raiseEscalation(db, {
+      kind: "sales_pot_empty",
+      summary: `Selling has used its share of customer payments (${pounds(decision.capPence)}). Drafting and letters wait for the next cleared payment.`,
+      dedupeKey: "sales_pot_empty",
+    });
+    throw new PolicyError("UNFUNDED", `Agent ${agent}: selling is paid from a share of customer payments, and ${pounds(decision.capPence)} is used up`);
   }
   if (decision.scope === "project") {
     await raiseEscalation(db, {

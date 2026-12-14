@@ -8,10 +8,10 @@ import { TransitionError } from "./errors";
 type Machine<S extends string> = Record<S, readonly S[]>;
 
 export const PROSPECT = {
-  discovered: ["researched", "disqualified", "opted_out"],
+  discovered: ["researched", "qualified", "disqualified", "opted_out"],
   researched: ["qualified", "disqualified", "opted_out"],
   qualified: ["contacted", "disqualified", "opted_out"],
-  contacted: ["follow_up_1", "replied", "opted_out", "bounced"],
+  contacted: ["follow_up_1", "replied", "opted_out", "bounced", "closed_no_reply"],
   follow_up_1: ["follow_up_2", "replied", "opted_out", "bounced"],
   follow_up_2: ["closed_no_reply", "replied", "opted_out", "bounced"],
   replied: ["interested", "closed_not_interested", "opted_out"],

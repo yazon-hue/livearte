@@ -38,3 +38,12 @@ export function currentTerms(file = findLegalFile("terms-of-business.md")): Term
 export function currentPrivacyNotice(file = findLegalFile("privacy-notice.md")): Terms {
   return parseTerms(readFileSync(/*turbopackIgnore: true*/ file, "utf8"));
 }
+/** Who is sending, for every outreach email and letter (PECR and the Companies Act require it). */
+export const BUSINESS = {
+  owner: "Vincent Reineke",
+  tradingName: "Livearte",
+  address: "Unit Z, Castle Lane West, Bournemouth BH8 9UZ",
+} as const;
+
+/** The version of docs/legal/legitimate-interests-assessment.md that outreach relies on. */
+export const LIA_VERSION = "2026-12-14";

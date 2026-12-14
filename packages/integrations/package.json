@@ -11,11 +11,15 @@
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",
+    "cheerio": "^1.2.0",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.4",
     "nodemailer": "^10.6.6",
     "stripe": "^23.3.0",
     "wrangler": "^4.173.1"
   },
   "devDependencies": {
+    "@types/mailparser": "^3.10.0",
     "@types/nodemailer": "^8.0.2"
   }
 }

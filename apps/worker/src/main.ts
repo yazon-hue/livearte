@@ -10,6 +10,7 @@ import { startDispatcher, type TaskHandler } from "./dispatcher";
 import { pipelineHandlers, productionDeps } from "./pipeline";
 import { outboxHandlers, productionChannels } from "./messaging";
 import { aftercareHandlers, productionAftercare, runAftercareSweep } from "./aftercare";
+import { outreachHandlers, productionOutreach, runDiscovery, runInboxPoll, runOutreachPlan, runOutreachWindow } from "./outreach";
 
 const env = loadEnv(
   baseEnvSchema.extend({
@@ -47,7 +48,12 @@ for (const m of channels.missing) {
  * variables; until those are set, tasks escalate once and retry rather than faking a result.
  */
 const aftercare = productionAftercare(db);
-const TASK_HANDLERS: Record<string, TaskHandler> = { ...pipelineHandlers(productionDeps(db)), ...aftercareHandlers(aftercare) };
+const outreach = productionOutreach(db, env.PUBLIC_PORTAL_URL);
+const TASK_HANDLERS: Record<string, TaskHandler> = {
+  ...pipelineHandlers(productionDeps(db)),
+  ...aftercareHandlers(aftercare),
+  ...outreachHandlers(outreach),
+};
 
 await seedAgentConfig(db);
 
@@ -94,6 +100,15 @@ await boss.work("aftercare.sweep", async () => {
     if (!(err instanceof MissingIntegrationError)) throw err;
     await raiseEscalation(db, { kind: "missing_credential", summary: `${err.message}. Domain checks are waiting for it.`, dedupeKey: `credential:${err.variable}` });
   }
+});
+
+// M6: prospecting and outreach. Each job escalates its own missing keys and never sends outside live mode.
+await boss.work("prospecting.discover", async () => log.info(await runDiscovery(db, outreach), "discovery"));
+await boss.work("outreach.plan", async () => log.info(await runOutreachPlan(db), "outreach plan"));
+await boss.work("outreach.send", async () => log.info(await runOutreachWindow(db, outreach), "outreach window"));
+await boss.work("outreach.inbox", async () => {
+  const r = await runInboxPoll(db, outreach);
+  if (r.read) log.info(r, "outreach inbox");
 });
 
 const dispatcher = startDispatcher(db, workerId, TASK_HANDLERS, (err) => {

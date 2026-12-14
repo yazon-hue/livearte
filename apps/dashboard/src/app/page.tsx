@@ -69,7 +69,7 @@ export default async function SystemPage() {
       )}
 
       <p>
-        <a href="/approvals">Approval Centre and alerts</a>
+        <a href="/approvals">Approval Centre and alerts</a> · <a href="/outreach">Outreach</a>
       </p>
       <footer className="muted">Pipeline, projects and agent views arrive with later milestones.</footer>
     </main>

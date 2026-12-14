@@ -41,7 +41,7 @@ export function costMillipence(model: string, usage: Usage, gbpPerUsd: number): 
   return Math.ceil(usd * gbpPerUsd * 100 * 1000);
 }
 
-export type BudgetScope = "agent_daily" | "global_monthly" | "revenue_funded" | "project";
+export type BudgetScope = "agent_daily" | "global_monthly" | "revenue_funded" | "project" | "sales_pot";
 export type BudgetDecision = { ok: true } | { ok: false; scope: BudgetScope; spentPence: number; capPence: number };
 
 /**
@@ -67,6 +67,8 @@ export function evaluateBudget(input: {
   fundedCapPence: number;
   /** Present when the run is for a specific project. */
   project?: { spentMillipence: number; capPence: number };
+  /** Present for selling work (no project): the share of payments set aside for selling. */
+  salesPot?: { spentPence: number; capPence: number };
 }): BudgetDecision {
   const agentPence = input.agentSpentTodayMillipence / 1000;
   if (agentPence >= input.agentDailyCapPence) {
@@ -85,6 +87,9 @@ export function evaluateBudget(input: {
     if (projectPence >= input.project.capPence) {
       return { ok: false, scope: "project", spentPence: projectPence, capPence: input.project.capPence };
     }
+  }
+  if (input.salesPot && input.salesPot.spentPence >= input.salesPot.capPence) {
+    return { ok: false, scope: "sales_pot", spentPence: input.salesPot.spentPence, capPence: input.salesPot.capPence };
   }
   return { ok: true };
 }

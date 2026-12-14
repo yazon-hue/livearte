@@ -15,6 +15,8 @@ export interface PolicySettings {
   projectAiShareBp: number;
   /** Hard ceiling on AI spend for one project, whatever it paid. */
   projectAiCeilingPence: number;
+  /** Share of cleared customer money for selling: prospecting and outreach AI, and letters. */
+  salesPotShareBp: number;
 }
 
 export const DEFAULT_SETTINGS: PolicySettings = {
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: PolicySettings = {
   aiSeedPence: 0,
   projectAiShareBp: 1_000,
   projectAiCeilingPence: 5_000,
+  salesPotShareBp: 500,
 };
 
 export interface ApprovalRecord {

@@ -12,6 +12,7 @@ const KEYS: Record<keyof PolicySettings, string> = {
   aiSeedPence: "ai_seed_pence",
   projectAiShareBp: "project_ai_share_bp",
   projectAiCeilingPence: "project_ai_ceiling_pence",
+  salesPotShareBp: "sales_pot_share_bp",
 };
 
 /** Current owner-set rules, falling back to defaults for anything unset. */

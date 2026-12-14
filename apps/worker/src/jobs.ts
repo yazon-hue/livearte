@@ -9,10 +9,7 @@ export interface ScheduledJob {
   description: string;
 }
 
-/**
- * Later milestones add discovery (07:00), outreach windows, follow-ups and the
- * daily report here.
- */
+/** M7 adds the daily report here. */
 export const SCHEDULES: ScheduledJob[] = [
   { name: "system.heartbeat", cron: "* * * * *", description: "Record worker liveness and ping the external monitor" },
   { name: "system.outbox", cron: "* * * * *", description: "Deliver pending external effects (emails, notifications)" },
@@ -22,6 +19,10 @@ export const SCHEDULES: ScheduledJob[] = [
     description: "Reclaim tasks from dead workers, lapse expired approvals, escalate stuck projects",
   },
   { name: "aftercare.sweep", cron: "*/5 * * * *", description: "Uptime checks on live client sites; watch connected domains go active" },
+  { name: "prospecting.discover", cron: "0 7 * * *", description: "Find new local businesses in the target sectors and research them" },
+  { name: "outreach.plan", cron: "0 8 * * *", description: "Ask for today's first-contact drafts and due follow-ups" },
+  { name: "outreach.send", cron: "30 9,13 * * 1-5", description: "Send queued outreach within the warm-up cap (live mode only)" },
+  { name: "outreach.inbox", cron: "*/5 * * * *", description: "Read replies, bounces and opt-outs in the outreach mailbox" },
 ];
 
 export async function registerSchedules(boss: PgBoss): Promise<void> {
