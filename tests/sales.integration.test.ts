@@ -22,12 +22,21 @@ const outbox = async (kind: string) => h.db.select().from(schema.outbox).where(e
 
 describe("price book", () => {
   it("is seeded with the three published packages, 50% deposit", async () => {
-    const book = await listPriceBook(h.db);
+    const book = await listPriceBook(h.db, { kind: "package" });
     expect(book.map((p) => [p.code, p.pricePence, p.depositBp])).toEqual([
       ["sketch", 39_500, 5000],
       ["portrait", 95_000, 5000],
       ["masterpiece", 185_000, 5000],
     ]);
+  });
+
+  it("Masterpiece has four revision rounds, plus a £15 domain add-on and a £29 care plan (owner decisions, 14 Dec 2026)", async () => {
+    const book = await listPriceBook(h.db);
+    const by = Object.fromEntries(book.map((p) => [p.code, p]));
+    expect(by.masterpiece).toMatchObject({ revisionRounds: 4 });
+    expect(by.masterpiece!.inclusions).toContain("Four rounds of design revisions");
+    expect(by.domain).toMatchObject({ kind: "addon", pricePence: 1_500, maxPages: null });
+    expect(by.care).toMatchObject({ kind: "plan", pricePence: 2_900 });
   });
 
   it("deposits round up to the penny, so they're never short", () => {
@@ -79,6 +88,17 @@ describe("quoting a package (M4 simulated customers)", () => {
     expect((await quotePackage(h.db, { accountId, packageCode: "portrait" }, "system:sales")).outcome).toBe("sent");
     const second = await quotePackage(h.db, { accountId, packageCode: "sketch" }, "system:sales"); // £950 + £395
     expect(second.outcome).toBe("awaiting_approval");
+  });
+
+  it("adds the £15 domain to a package quote when we're registering one for them", async () => {
+    const { accountId } = await lead(6);
+    const r = await quotePackage(h.db, { accountId, packageCode: "portrait", withDomain: true }, "system:sales");
+    expect(r.outcome).toBe("sent");
+    expect(r.totals).toMatchObject({ oneOffPence: 96_500, depositPence: 48_250 });
+    const view = await quoteView(h.db, r.quoteId);
+    expect(view.lines.map((l) => l.unitPricePence).sort()).toEqual([1_500, 95_000]);
+    // An add-on or plan can't be quoted as if it were a website package.
+    await expect(quotePackage(h.db, { accountId, packageCode: "domain" }, "system:sales")).rejects.toBeInstanceOf(ValidationError);
   });
 
   it("refuses packages that aren't in the price book, and uses no AI at all", async () => {

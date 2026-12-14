@@ -16,7 +16,7 @@ import {
   revokePortalLinks,
   type Terms,
 } from "@livearte/core";
-import { r2Store, stripeGateway, verifyStripeEvent, type AssetStore, type CheckoutRequest, type PaymentGateway } from "@livearte/integrations";
+import { r2Store, stripeGateway, verifyStripeEvent, type AssetStore, type CheckoutRequest, type DomainRegistrar, type PaymentGateway } from "@livearte/integrations";
 import { renderLegal } from "../apps/api/src/portal";
 import { buildServer } from "../apps/api/src/server";
 import { freshDb } from "./helpers";
@@ -51,6 +51,13 @@ const memory: AssetStore = {
 };
 let store: AssetStore = memory;
 let app: ReturnType<typeof buildServer>;
+const unusedRegistrar: DomainRegistrar = {
+  check: async () => ({ available: true, priceUsdCents: 973, renewalUsdCents: 1_100 }),
+  register: async () => { throw new Error("not in this test"); },
+  setRegistrant: async () => {},
+  addCname: async () => {},
+  forwardApex: async () => {},
+};
 
 beforeAll(async () => {
   h = await freshDb();
@@ -68,6 +75,8 @@ beforeAll(async () => {
       verifyStripe: verifyStripeEvent,
       store: { put: (k, b, t) => store.put(k, b, t), get: (k) => store.get(k) },
       contactEmail: "hello@livearte.example",
+      subscriptions: { createSubscriptionCheckout: async () => ({ id: "cs_sub", url: "https://checkout.stripe.com/c/pay/cs_sub" }), cancelAtPeriodEnd: async () => {} },
+      registrar: unusedRegistrar,
     },
   });
 });
@@ -131,7 +140,7 @@ describe("terms", () => {
   it("your real terms and privacy notice are complete, and the owner's review note never shows", () => {
     for (const doc of [currentTerms(), currentPrivacyNotice()]) {
       expect(doc.unconfirmed).toEqual([]);
-      expect(doc.version).toBe("2026-12-13");
+      expect(doc.version).toBe("2026-12-14");
       expect(doc.markdown).not.toContain("Draft for the owner");
     }
     expect(currentTerms().markdown).toContain("trading name of Vincent Reineke, a sole trader");
@@ -239,7 +248,7 @@ describe("accept and pay a deposit (M4 simulated customer, £950 Portrait)", () 
     expect(e!.status).toBe("won");
     const emails = await h.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "email.deposit_received"));
     expect(emails.filter((o) => (o.payload as { engagementId: string }).engagementId === c.engagementId)).toHaveLength(1);
-    expect((await app.inject(`/portal/${c.token}`)).body).toContain("Deposit received");
+    expect((await app.inject(`/portal/${c.token}`)).body).toContain("waiting for your business details");
   });
 
   it("a dispute marks the payment and asks for your decision", async () => {

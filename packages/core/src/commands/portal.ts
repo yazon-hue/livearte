@@ -7,6 +7,7 @@ import { enqueueOutbox } from "../ops/outbox";
 import { raiseEscalation } from "../ops/escalations";
 import { acceptQuote, recordPayment } from "./commercial";
 import { createProject } from "./projects";
+import { enqueuePublish, latestPassingBuild } from "./review";
 import { quoteView } from "./sales";
 import { latestRequirements, saveRequirements, ValidationError } from "./delivery";
 import { describeField, requirementsFromForm, type FormFields } from "../delivery/requirements-form";
@@ -104,7 +105,28 @@ export async function applyPaymentEvent(db: Db, ev: PaymentEvent, actor: string)
   }
 
   await recordPayment(db, { engagementId: ev.engagementId, kind: ev.kind, amountPence: ev.amountPence, status: ev.status, providerRef: ev.providerRef }, actor);
-  if (ev.status !== "succeeded" || ev.kind !== "deposit") return { outcome: ev.status };
+  if (ev.status !== "succeeded") return { outcome: ev.status };
+  if (ev.kind === "final") {
+    const project = await projectForEngagement(db, ev.engagementId);
+    const build = project ? await latestPassingBuild(db, project.id) : undefined;
+    if (!project || project.status !== "final_payment" || !build) {
+      await raiseEscalation(db, {
+        kind: "balance_unexpected",
+        summary: `A balance of £${(ev.amountPence / 100).toFixed(2)} arrived, but the site isn't waiting for it (${project?.status ?? "no project"}). Check before publishing.`,
+        dedupeKey: `balance:${ev.providerRef}`,
+        entityType: "engagement",
+        entityId: ev.engagementId,
+      });
+      return { outcome: "balance_held" };
+    }
+    await enqueuePublish(db, project.id, build.id);
+    await enqueueOutbox(db, {
+      kind: "notify.owner",
+      idempotencyKey: `balance-notify:${ev.providerRef}`,
+      payload: { message: `Balance of £${(ev.amountPence / 100).toFixed(2)} received from ${view.account.name}. Publishing their site.`, engagementId: ev.engagementId, projectId: project.id },
+    });
+    return { outcome: "balance_cleared", projectId: project.id };
+  }
 
   const projectId = await createProject(db, ev.engagementId, actor);
   await enqueueOutbox(db, { kind: "email.deposit_received", idempotencyKey: `deposit-received:${ev.providerRef}`, payload: { engagementId: ev.engagementId, projectId, quoteId: ev.quoteId } });

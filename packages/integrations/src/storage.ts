@@ -8,6 +8,8 @@ import { MissingIntegrationError } from "./cloudflare";
 export interface AssetStore {
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   get(key: string): Promise<Uint8Array>;
+  /** Throws MissingIntegrationError if storage isn't set up, so callers can stop before spending money. */
+  ready?(): void;
 }
 
 function r2() {
@@ -25,6 +27,9 @@ function r2() {
 
 export function r2Store(fetchImpl: typeof fetch = fetch): AssetStore {
   return {
+    ready() {
+      r2();
+    },
     async put(key, bytes, contentType) {
       const { client, url } = r2();
       const signed = await client.sign(url(key), { method: "PUT", body: bytes, headers: { "content-type": contentType } });

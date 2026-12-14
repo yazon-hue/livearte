@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { schema, type Db, type Executor } from "@livearte/db";
 import { assertTransition, MAX_QA_LOOPS, PROJECT_SLA_MINUTES, type ProjectStatus } from "../machines";
 import { NotFoundError, PolicyError } from "../errors";
@@ -7,9 +7,18 @@ import { raiseEscalation } from "../ops/escalations";
 import { evaluateEngagement } from "./commercial";
 
 export async function createProject(db: Executor, engagementId: string, actor: string): Promise<string> {
+  // The revision allowance is fixed by the package the customer accepted, so later price
+  // book changes never alter a deal already made.
+  const [pkg] = await db
+    .select({ rounds: schema.priceBook.revisionRounds })
+    .from(schema.quotes)
+    .innerJoin(schema.priceBook, eq(schema.priceBook.code, schema.quotes.packageCode))
+    .where(and(eq(schema.quotes.engagementId, engagementId), eq(schema.quotes.status, "accepted")))
+    .orderBy(desc(schema.quotes.acceptedAt))
+    .limit(1);
   const [p] = await db
     .insert(schema.projects)
-    .values({ engagementId })
+    .values({ engagementId, revisionAllowance: pkg ? pkg.rounds : null })
     .onConflictDoNothing({ target: schema.projects.engagementId })
     .returning({ id: schema.projects.id });
   if (p) {
@@ -44,6 +53,18 @@ export async function transitionProject(db: Db, projectId: string, to: ProjectSt
       if (p.status === "qa_failed") {
         qaLoops += 1;
         if (qaLoops > MAX_QA_LOOPS) target = "escalated";
+      }
+    }
+
+    if (to === "live") {
+      if (p.status === "final_payment") {
+        const [paid] = await tx
+          .select({ id: schema.payments.id })
+          .from(schema.payments)
+          .where(and(eq(schema.payments.engagementId, p.engagementId), eq(schema.payments.kind, "final"), eq(schema.payments.status, "succeeded")));
+        if (!paid) throw new PolicyError("BALANCE_REQUIRED", "A site can't go live until the balance has cleared");
+      } else if (!p.wentLiveAt) {
+        throw new PolicyError("BALANCE_REQUIRED", "Only a site that is already live can publish changes without the balance step");
       }
     }
 

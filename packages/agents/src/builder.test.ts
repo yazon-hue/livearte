@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_BRIEF } from "@livearte/core";
-import { builderIds, builderOutcomeRubric, driveSession } from "./builder";
+import { builderIds, builderOutcomeRubric, builderTask, driveSession, parseOutOfScope } from "./builder";
 import { MissingCredentialError } from "./model";
 
 /** Test double for the Managed Agents session API: replays scripted event streams. */
@@ -86,5 +86,23 @@ describe("Builder setup", () => {
     } finally {
       if (saved.a !== undefined) process.env.BUILDER_AGENT_ID = saved.a;
     }
+  });
+});
+
+describe("builder tasks for fixes and changes", () => {
+  it("a change starts from the reviewed source and lists what it declines", () => {
+    const t = builderTask({ revision: { round: 1 }, previousSource: "/tmp/x" });
+    expect(t).toContain("revision-request.json");
+    expect(t).toContain("current-source.tar.gz");
+    expect(t).toContain("out-of-scope.json");
+    expect(builderTask({ fixQaRunId: "q" })).toContain("qa-findings.json");
+    expect(builderTask({})).toContain("brief.json");
+  });
+
+  it("only short strings survive from out-of-scope.json", () => {
+    expect(parseOutOfScope('["A new gallery page", 3, "", "x"]')).toEqual(["A new gallery page", "x"]);
+    expect(parseOutOfScope("not json")).toEqual([]);
+    expect(parseOutOfScope('{"a":1}')).toEqual([]);
+    expect(parseOutOfScope(JSON.stringify(Array(30).fill("y".repeat(500))))).toHaveLength(20);
   });
 });

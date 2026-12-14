@@ -2,7 +2,24 @@ import type { Db } from "@livearte/db";
 import { composeCustomerEmail, ownerAlertText, type EmailContext, type OutboxHandler } from "@livearte/core";
 import { gmailSender, MissingIntegrationError, telegramNotifier, type EmailSender, type OwnerNotifier } from "@livearte/integrations";
 
-export const CUSTOMER_EMAIL_KINDS = ["email.quote", "email.deposit_received", "email.approval_lapsed"] as const;
+export const CUSTOMER_EMAIL_KINDS = [
+  "email.quote",
+  "email.deposit_received",
+  "email.approval_lapsed",
+  "email.review_ready",
+  "email.changes_over_limit",
+  "email.balance_due",
+  "email.site_live",
+  "email.changes_live",
+  "email.domain_dns",
+  "email.domain_active",
+  "email.care_started",
+  "email.care_ended",
+  "email.site_down",
+  "email.site_recovered",
+  "email.ticket_reply",
+  "email.ticket_received",
+] as const;
 
 /**
  * Outbox delivery. A channel without its credentials gets no handler, so its messages wait

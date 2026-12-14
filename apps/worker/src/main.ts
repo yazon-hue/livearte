@@ -3,11 +3,13 @@ import { PgBoss } from "pg-boss";
 import { z } from "zod";
 import { baseEnvSchema, captureError, createLogger, initSentry, loadEnv, pingHeartbeat } from "@livearte/config";
 import { createDb, recordHeartbeat } from "@livearte/db";
+import { MissingIntegrationError } from "@livearte/integrations";
 import { flushOutbox, raiseEscalation, runWatchdog, seedAgentConfig, type OutboxHandler } from "@livearte/core";
 import { registerSchedules } from "./jobs";
 import { startDispatcher, type TaskHandler } from "./dispatcher";
 import { pipelineHandlers, productionDeps } from "./pipeline";
 import { outboxHandlers, productionChannels } from "./messaging";
+import { aftercareHandlers, productionAftercare, runAftercareSweep } from "./aftercare";
 
 const env = loadEnv(
   baseEnvSchema.extend({
@@ -44,7 +46,8 @@ for (const m of channels.missing) {
  * They need ANTHROPIC_API_KEY, BUILDER_AGENT_ID/BUILDER_ENVIRONMENT_ID and the Cloudflare
  * variables; until those are set, tasks escalate once and retry rather than faking a result.
  */
-const TASK_HANDLERS: Record<string, TaskHandler> = { ...pipelineHandlers(productionDeps(db)) };
+const aftercare = productionAftercare(db);
+const TASK_HANDLERS: Record<string, TaskHandler> = { ...pipelineHandlers(productionDeps(db)), ...aftercareHandlers(aftercare) };
 
 await seedAgentConfig(db);
 
@@ -81,6 +84,16 @@ await boss.work("system.watchdog", async () => {
   const report = await runWatchdog(db);
   const acted = Object.values(report).some((n) => n > 0);
   log[acted ? "warn" : "debug"](report, "watchdog");
+});
+
+await boss.work("aftercare.sweep", async () => {
+  try {
+    const r = await runAftercareSweep(db, aftercare);
+    log[r.down ? "warn" : "debug"](r, "aftercare sweep");
+  } catch (err) {
+    if (!(err instanceof MissingIntegrationError)) throw err;
+    await raiseEscalation(db, { kind: "missing_credential", summary: `${err.message}. Domain checks are waiting for it.`, dedupeKey: `credential:${err.variable}` });
+  }
 });
 
 const dispatcher = startDispatcher(db, workerId, TASK_HANDLERS, (err) => {

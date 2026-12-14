@@ -121,3 +121,95 @@ export function paymentEventFrom(event: Stripe.Event): PaymentEvent | null {
       return null;
   }
 }
+/* ───────────────────────────── Care plan subscriptions (M5) ───────────────────────────── */
+
+export interface SubscriptionCheckoutRequest {
+  engagementId: string;
+  projectId: string;
+  planCode: string;
+  pricePence: number;
+  description: string;
+  customerEmail?: string;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+export interface SubscriptionGateway {
+  createSubscriptionCheckout(req: SubscriptionCheckoutRequest): Promise<{ id: string; url: string }>;
+  /** Stop at the end of the period already paid for: the customer keeps what they paid for. */
+  cancelAtPeriodEnd(providerRef: string): Promise<void>;
+}
+
+export const stripeSubscriptions: SubscriptionGateway = {
+  async createSubscriptionCheckout(req) {
+    if (!Number.isInteger(req.pricePence) || req.pricePence <= 0) throw new Error(`Invalid price ${req.pricePence}`);
+    const metadata = { kind: "care", engagementId: req.engagementId, projectId: req.projectId, planCode: req.planCode, pricePence: String(req.pricePence) };
+    const session = await stripe().checkout.sessions.create(
+      {
+        mode: "subscription",
+        currency: "gbp",
+        line_items: [
+          { quantity: 1, price_data: { currency: "gbp", unit_amount: req.pricePence, recurring: { interval: "month" }, product_data: { name: req.description } } },
+        ],
+        customer_email: req.customerEmail,
+        client_reference_id: req.projectId,
+        metadata,
+        subscription_data: { metadata },
+        success_url: req.successUrl,
+        cancel_url: req.cancelUrl,
+      },
+      // One session per project per day: a double click can't start two plans.
+      { idempotencyKey: `care:${req.projectId}:${req.pricePence}:${new Date().toISOString().slice(0, 10)}` },
+    );
+    if (!session.url) throw new Error("Stripe returned a Checkout session without a URL");
+    return { id: session.id, url: session.url };
+  },
+  async cancelAtPeriodEnd(providerRef) {
+    await stripe().subscriptions.update(providerRef, { cancel_at_period_end: true });
+  },
+};
+
+export type SubscriptionEvent =
+  | { type: "started"; providerRef: string; engagementId: string; projectId: string; planCode: string; pricePence: number }
+  | { type: "updated"; providerRef: string; status: "active" | "past_due" | "cancelled"; currentPeriodEnd: Date | null; cancelAtPeriodEnd: boolean }
+  | { type: "invoice_paid" | "invoice_failed"; providerRef: string; invoiceRef: string; amountPence: number };
+
+const subStatus = (s: Stripe.Subscription.Status): "active" | "past_due" | "cancelled" =>
+  s === "active" || s === "trialing" ? "active" : s === "past_due" || s === "unpaid" || s === "incomplete" || s === "paused" ? "past_due" : "cancelled";
+
+/** The care plan events we act on, in one shape. Stripe's own retries (dunning) handle failed cards. */
+export function subscriptionEventFrom(event: Stripe.Event): SubscriptionEvent | null {
+  const id = (x: string | { id: string } | null | undefined) => (typeof x === "string" ? x : x?.id);
+  switch (event.type) {
+    case "checkout.session.completed": {
+      const s = event.data.object;
+      const m = s.metadata;
+      const ref = id(s.subscription);
+      if (s.mode !== "subscription" || m?.kind !== "care" || !ref || !m.engagementId || !m.projectId || !m.planCode) return null;
+      return { type: "started", providerRef: ref, engagementId: m.engagementId, projectId: m.projectId, planCode: m.planCode, pricePence: Number(m.pricePence ?? 0) };
+    }
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted": {
+      const s = event.data.object;
+      if (s.metadata?.kind !== "care") return null;
+      const end = s.items.data[0]?.current_period_end;
+      return {
+        type: "updated",
+        providerRef: s.id,
+        status: event.type === "customer.subscription.deleted" ? "cancelled" : subStatus(s.status),
+        currentPeriodEnd: end ? new Date(end * 1000) : null,
+        cancelAtPeriodEnd: s.cancel_at_period_end,
+      };
+    }
+    case "invoice.paid":
+    case "invoice.payment_failed": {
+      const inv = event.data.object;
+      const details = inv.parent?.subscription_details;
+      const ref = id(details?.subscription);
+      if (!ref || details?.metadata?.kind !== "care" || !inv.id) return null;
+      return { type: event.type === "invoice.paid" ? "invoice_paid" : "invoice_failed", providerRef: ref, invoiceRef: inv.id, amountPence: event.type === "invoice.paid" ? inv.amount_paid : inv.amount_due };
+    }
+    default:
+      return null;
+  }
+}

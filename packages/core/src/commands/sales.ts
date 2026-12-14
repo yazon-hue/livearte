@@ -10,12 +10,21 @@ import { ValidationError } from "./delivery";
 
 export type PriceBookEntry = typeof schema.priceBook.$inferSelect;
 
-export async function listPriceBook(db: Executor, opts: { includeInactive?: boolean } = {}): Promise<PriceBookEntry[]> {
+export type PriceBookKind = "package" | "addon" | "plan";
+
+export async function listPriceBook(db: Executor, opts: { includeInactive?: boolean; kind?: PriceBookKind } = {}): Promise<PriceBookEntry[]> {
   return db
     .select()
     .from(schema.priceBook)
-    .where(opts.includeInactive ? undefined : eq(schema.priceBook.active, true))
+    .where(and(opts.includeInactive ? undefined : eq(schema.priceBook.active, true), opts.kind ? eq(schema.priceBook.kind, opts.kind) : undefined))
     .orderBy(asc(schema.priceBook.sortOrder));
+}
+
+/** An active price book entry of the given kind, or a validation error naming the code. */
+export async function priceBookEntry(db: Executor, code: string, kind: PriceBookKind): Promise<PriceBookEntry> {
+  const [e] = await db.select().from(schema.priceBook).where(eq(schema.priceBook.code, code));
+  if (!e || !e.active || e.kind !== kind) throw new ValidationError(`Unknown ${kind}`, [{ path: kind === "package" ? "packageCode" : "code", message: `"${code}" isn't an active ${kind} in the price book` }]);
+  return e;
 }
 
 /** Total, deposit and balance. The deposit rounds up to the penny, so it's never short. */
@@ -91,22 +100,26 @@ export async function registerManualLead(db: Executor, input: ManualLeadInput, a
  */
 export async function quotePackage(
   db: Db,
-  input: { accountId: string; packageCode: string; notes?: string },
+  input: { accountId: string; packageCode: string; notes?: string; /** Add the fixed-price domain add-on (we register a new domain for them). */ withDomain?: boolean },
   actor: string,
 ): Promise<{ quoteId: string; engagementId: string; totals: ReturnType<typeof quoteTotals> } & SendQuoteResult> {
-  const [pkg] = await db.select().from(schema.priceBook).where(eq(schema.priceBook.code, input.packageCode));
-  if (!pkg || !pkg.active) throw new ValidationError("Unknown package", [{ path: "packageCode", message: `"${input.packageCode}" isn't an active package in the price book` }]);
+  const pkg = await priceBookEntry(db, input.packageCode, "package");
+  const domain = input.withDomain ? await priceBookEntry(db, "domain", "addon") : undefined;
   const [account] = await db.select().from(schema.accounts).where(eq(schema.accounts.id, input.accountId));
   if (!account) throw new NotFoundError("account", input.accountId);
 
   const engagementId = await getOrCreateEngagement(db, input.accountId, actor);
-  const lines = [{ description: `${pkg.name}: ${pkg.description}`, kind: "one_off" as const, unitPricePence: pkg.pricePence, quantity: 1, discountBp: 0 }];
+  const lines = [
+    { description: `${pkg.name}: ${pkg.description}`, kind: "one_off" as const, unitPricePence: pkg.pricePence, quantity: 1, discountBp: 0 },
+    ...(domain ? [{ description: `${domain.name}: ${domain.description}`, kind: "one_off" as const, unitPricePence: domain.pricePence, quantity: 1, discountBp: 0 }] : []),
+  ];
   const quoteId = await createQuote(db, { engagementId, lines, packageCode: pkg.code, depositBp: pkg.depositBp }, actor);
   const totals = quoteTotals(lines, pkg.depositBp);
   const sent = await requestSendQuote(db, quoteId, actor, {
     customer: account.name,
     package: { code: pkg.code, name: pkg.name, inclusions: pkg.inclusions, maxPages: pkg.maxPages, revisionRounds: pkg.revisionRounds },
     totals,
+    withDomain: Boolean(domain),
     notes: input.notes ?? null,
     estimatedAiCostPence: Math.min(5_000, Math.floor(totals.oneOffPence / 10)),
   });

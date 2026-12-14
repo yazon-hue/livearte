@@ -2,13 +2,14 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import formbody from "@fastify/formbody";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { schema, type Db } from "@livearte/db";
-import { acceptQuoteWithTerms, applyPaymentEvent, PolicyError, quoteView, raiseEscalation, resolvePortalToken, type Terms } from "@livearte/core";
-import { MissingIntegrationError, paymentEventFrom, type PaymentGateway } from "@livearte/integrations";
+import { acceptQuoteWithTerms, applyPaymentEvent, applySubscriptionEvent, PolicyError, projectForEngagement, quoteView, raiseEscalation, resolvePortalToken, type Terms } from "@livearte/core";
+import { MissingIntegrationError, paymentEventFrom, subscriptionEventFrom, type PaymentGateway } from "@livearte/integrations";
 import type Stripe from "stripe";
 import { esc, gbp, page } from "./html";
 import { registerDetails, type DetailsDeps } from "./portal-details";
+import { registerProjectPortal, type ProjectPortalDeps } from "./portal-project";
 
-export interface PortalDeps extends DetailsDeps {
+export interface PortalDeps extends DetailsDeps, ProjectPortalDeps {
   db: Db;
   payments: PaymentGateway;
   /** Public address of this service, e.g. https://portal.livearte.example */
@@ -89,6 +90,7 @@ export function registerPortal(app: FastifyInstance, deps: PortalDeps): void {
   });
 
   const html = (reply: FastifyReply, status: number, title: string, body: string) => reply.code(status).type("text/html; charset=utf-8").send(page(title, body));
+  const projectHome = registerProjectPortal(app, deps);
   const notFound = (reply: FastifyReply) =>
     html(reply, 404, "Link not found", `<h1>This link has expired or isn't valid</h1><p>Reply to your quote email and we'll send you a fresh link.</p>`);
 
@@ -133,6 +135,8 @@ export function registerPortal(app: FastifyInstance, deps: PortalDeps): void {
     scope.get<{ Params: { token: string } }>("/portal/:token", async (req, reply) => {
       const engagementId = await resolvePortalToken(db, req.params.token);
       if (!engagementId) return notFound(reply);
+      const project = await projectForEngagement(db, engagementId);
+      if (project) return projectHome(reply, req.params.token, engagementId, project);
       const st = await engagementState(engagementId);
       if (!st.quote) return html(reply, 200, "No open quote", `<h1>Nothing to accept right now</h1><p>We'll email you when your quote is ready.</p>`);
       const v = await quoteView(db, st.quote.id);
@@ -227,6 +231,12 @@ ${Array.isArray(v.package?.inclusions) && v.package.inclusions.length ? `<ul>${(
       } catch (err) {
         req.log.warn({ err: (err as Error).message }, "rejected Stripe webhook");
         return reply.code(400).send({ error: "invalid signature" });
+      }
+      const sub = subscriptionEventFrom(event);
+      if (sub) {
+        const r = await applySubscriptionEvent(db, sub, "webhook:stripe");
+        req.log.info({ type: event.type, outcome: r.outcome }, "stripe subscription event applied");
+        return { received: true, ...r };
       }
       const ev = paymentEventFrom(event);
       if (!ev) return { received: true, ignored: event.type };

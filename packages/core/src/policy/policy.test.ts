@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, evaluateCommit, type ApprovalRecord } from "./gate";
 import { committedValuePence, lineValuePence, LIVE_QUOTE_STATUSES, type QuoteStatus, type ValueLine, type ValueQuote } from "./value";
 import { AUTONOMY, autonomyOf } from "./autonomy";
 import { costMillipence, evaluateBudget, fundedAiCapPence, projectAiCapPence } from "./budget";
+import { evaluateDomainPurchase } from "./spend";
 import {
   emailDomain,
   isCorporateSubscriber,
@@ -213,5 +214,20 @@ describe("normalisation (dedupe and suppression keys)", () => {
     expect(isCorporateSubscriber("sole_trader")).toBe(false);
     expect(isCorporateSubscriber("partnership")).toBe(false);
     expect(isCorporateSubscriber("unknown")).toBe(false);
+  });
+});
+
+describe("evaluateDomainPurchase", () => {
+  const base = { paidPence: 1_500, paymentCleared: true, costUsdCents: 973, gbpPerUsd: 0.77, alreadyBought: false };
+  it("allows a paid-for domain that costs no more than the customer paid", () => {
+    expect(evaluateDomainPurchase(base)).toEqual({ allowed: true, costPence: 750 });
+  });
+  it("refuses anything not paid for, not cleared, bought twice, unpriced or dearer than paid", () => {
+    expect(evaluateDomainPurchase({ ...base, paidPence: 0 }).allowed).toBe(false);
+    expect(evaluateDomainPurchase({ ...base, paymentCleared: false }).allowed).toBe(false);
+    expect(evaluateDomainPurchase({ ...base, alreadyBought: true }).allowed).toBe(false);
+    expect(evaluateDomainPurchase({ ...base, costUsdCents: null }).allowed).toBe(false);
+    expect(evaluateDomainPurchase({ ...base, costUsdCents: 1_949 })).toMatchObject({ allowed: false });
+    expect(evaluateDomainPurchase({ ...base, costUsdCents: 1_948 })).toMatchObject({ allowed: true, costPence: 1_500 });
   });
 });

@@ -21,6 +21,7 @@ export const SCHEDULES: ScheduledJob[] = [
     cron: "*/5 * * * *",
     description: "Reclaim tasks from dead workers, lapse expired approvals, escalate stuck projects",
   },
+  { name: "aftercare.sweep", cron: "*/5 * * * *", description: "Uptime checks on live client sites; watch connected domains go active" },
 ];
 
 export async function registerSchedules(boss: PgBoss): Promise<void> {

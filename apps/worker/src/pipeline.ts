@@ -1,17 +1,22 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Db } from "@livearte/db";
 import {
   abandonBuild,
   attachBuildSession,
+  buildArtifactKey,
   buildRow,
   finishBuild,
   latestBrief,
+  latestPassingBuild,
   latestRequirements,
+  latestStoredBuild,
+  projectAssetFiles,
   qaContextFrom,
   raiseEscalation,
   recordQaRun,
+  revisionRequestRow,
   startBuild,
   TASK_TYPES,
   type QaFindingInput,
@@ -28,7 +33,7 @@ import {
   type ModelCaller,
 } from "@livearte/agents";
 import { BROWSER_IMPLEMENTED, checkSite, loadPageFromUrl, parsePage, runBrowserChecks, withBrowserFindings } from "@livearte/qa";
-import { deployPreview, MissingIntegrationError, pagesProjectName } from "@livearte/integrations";
+import { deployPreview, MissingIntegrationError, pagesProjectName, r2Store, type AssetStore } from "@livearte/integrations";
 import type { TaskHandler } from "./dispatcher";
 
 /** What the pipeline needs from the outside world. Production wires the real services. */
@@ -36,10 +41,48 @@ export interface PipelineDeps {
   call: ModelCaller;
   build: (db: Db, args: Parameters<typeof runBuild>[1]) => Promise<BuildRun>;
   deploy: (siteDir: string, project: string, branch: string) => Promise<string>;
+  /** Private storage for customer files and build archives (Cloudflare R2). */
+  store: AssetStore;
 }
 
 export function productionDeps(db: Db): PipelineDeps {
-  return { call: claudeCaller(db), build: (d, a) => runBuild(d, a), deploy: deployPreview };
+  return { call: claudeCaller(db), build: (d, a) => runBuild(d, a), deploy: deployPreview, store: r2Store() };
+}
+
+const extOf = (filename: string, mime: string) => /\.([a-z0-9]{2,5})$/i.exec(filename)?.[1]?.toLowerCase() ?? mime.split("/")[1] ?? "bin";
+
+/** Everything a build session starts from: the customer's files, and the last build's source for a fix or change. */
+async function buildInputs(db: Db, store: AssetStore, projectId: string, p: { fixQaRunId?: string; revisionId?: string }) {
+  const dir = mkdtempSync(join(tmpdir(), "la-inputs-"));
+  const assets = [];
+  for (const a of await projectAssetFiles(db, projectId)) {
+    const name = `${a.id}.${extOf(a.filename, a.mime)}`;
+    writeFileSync(join(dir, name), await store.get(a.storageKey));
+    assets.push({ name, file: join(dir, name) });
+  }
+  let previousSource: string | undefined;
+  if (p.fixQaRunId || p.revisionId) {
+    // A change starts from what the customer reviewed; a fix pass from the build that failed.
+    const from = p.revisionId ? await latestPassingBuild(db, projectId) : await latestStoredBuild(db, projectId);
+    if (from?.artifactKey) {
+      previousSource = join(dir, "current-source.tar.gz");
+      writeFileSync(previousSource, await store.get(`${from.artifactKey}/source.tar.gz`));
+    } else if (p.revisionId) {
+      throw new Error("The reviewed build's source isn't in storage, so a change can't start from it");
+    }
+  }
+  const r = p.revisionId ? await revisionRequestRow(db, p.revisionId) : undefined;
+  const revision = r ? { id: r.id, kind: r.kind, round: r.round, changes: r.changes } : undefined;
+  return { assets, previousSource, revision };
+}
+
+/** Keep the build's archives, so the approved one can be published unchanged and changes can start from it. */
+async function storeBuild(store: AssetStore, projectId: string, buildId: string, run: BuildRun): Promise<string | undefined> {
+  if (!run.siteArchive) return undefined;
+  const key = buildArtifactKey(projectId, buildId);
+  await store.put(`${key}/site.tar.gz`, readFileSync(run.siteArchive), "application/gzip");
+  if (run.sourceArchive) await store.put(`${key}/source.tar.gz`, readFileSync(run.sourceArchive), "application/gzip");
+  return key;
 }
 
 const BROWSER_RULES = new Set<string>(BROWSER_IMPLEMENTED);
@@ -70,11 +113,21 @@ export function pipelineHandlers(deps: PipelineDeps): Record<string, TaskHandler
     [TASK_TYPES.build]: (task, { db }) =>
       guardCredentials(db, task, async () => {
         const projectId = task.entityId!;
-        const p = task.payload as { briefId: string; fixQaRunId?: string };
-        const build = await startBuild(db, projectId, p.briefId, null, "agent:builder");
+        const p = task.payload as { briefId: string; fixQaRunId?: string; revisionId?: string };
+        // Storage holds the photos and keeps the result: without it, stop before spending anything.
+        deps.store.ready?.();
+        const inputs = await buildInputs(db, deps.store, projectId, p);
+        const build = await startBuild(db, projectId, p.briefId, null, "agent:builder", p.revisionId ?? null);
         let run: BuildRun;
         try {
-          run = await deps.build(db, { projectId, buildId: build.id, fixQaRunId: p.fixQaRunId, taskId: task.id, onSession: (id) => attachBuildSession(db, build.id, id) });
+          run = await deps.build(db, {
+            projectId,
+            buildId: build.id,
+            fixQaRunId: p.fixQaRunId,
+            ...inputs,
+            taskId: task.id,
+            onSession: (id) => attachBuildSession(db, build.id, id),
+          });
         } catch (err) {
           if (err instanceof BuildFailedError) {
             await finishBuild(db, build.id, { ok: false, error: err.message }, "agent:builder");
@@ -86,7 +139,8 @@ export function pipelineHandlers(deps: PipelineDeps): Record<string, TaskHandler
         const req = await latestRequirements(db, projectId);
         try {
           const url = await deps.deploy(run.siteDir, pagesProjectName(req!.data.business.tradingName, projectId), `build-${build.attempt}`);
-          await finishBuild(db, build.id, { ok: true, previewUrl: url }, "agent:builder");
+          const artifactKey = await storeBuild(deps.store, projectId, build.id, run);
+          await finishBuild(db, build.id, { ok: true, previewUrl: url, artifactKey, outOfScope: run.outOfScope }, "agent:builder");
           return { buildId: build.id, previewUrl: url, sessionId: run.sessionId };
         } catch (err) {
           await abandonBuild(db, build.id, `Preview deploy failed: ${(err as Error).message}`, "agent:builder");

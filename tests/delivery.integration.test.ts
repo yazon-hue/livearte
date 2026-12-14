@@ -75,7 +75,7 @@ describe("delivery pipeline records", () => {
     expect(await status(p)).toBe("qa");
 
     const qa = await recordQaRun(h.db, build.id, { rubricVersion: "1.0.0", findings: [], report: {} }, "agent:qa");
-    expect(qa).toMatchObject({ verdict: "pass", projectStatus: "qa_passed" });
+    expect(qa).toMatchObject({ verdict: "pass", projectStatus: "client_review" });
   });
 
   it("a brief with an invented claim is refused and the project stays in brief", async () => {

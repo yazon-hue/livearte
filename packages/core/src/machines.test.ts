@@ -28,7 +28,8 @@ describe("state machines", () => {
   });
 
   it("opted-out prospects can never be contacted again", () => {
-    expect(PROJECT.aftercare).toEqual([]);
+    // A live site only leaves aftercare to build a care-plan change; it can't go back through payment.
+    expect(PROJECT.aftercare).toEqual(["building"]);
     expect(MACHINES.prospect.opted_out).toEqual([]);
   });
 });

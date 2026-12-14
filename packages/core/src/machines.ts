@@ -58,11 +58,13 @@ export const PROJECT = {
   qa: ["qa_passed", "qa_failed", "escalated"],
   qa_failed: ["building", "escalated"],
   qa_passed: ["client_review"],
-  client_review: ["revisions", "final_payment", "awaiting_customer", "escalated"],
+  // "live" from client_review publishes an approved care-plan change to a site that is already live.
+  client_review: ["revisions", "final_payment", "awaiting_customer", "escalated", "live"],
   revisions: ["building", "escalated"],
   final_payment: ["live", "awaiting_customer", "escalated"],
   live: ["aftercare"],
-  aftercare: [],
+  // A care-plan change is rebuilt, QA'd and reviewed like a revision; the live site is untouched until approved.
+  aftercare: ["building"],
   escalated: ["requirements", "brief", "building", "qa", "client_review", "final_payment", "cancelled"],
   cancelled: [],
 } as const satisfies Machine<string>;

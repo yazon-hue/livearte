@@ -165,14 +165,44 @@ pnpm db:local
 pnpm exec tsx --env-file=.env scripts/demo-customer.ts
 ```
 
-## 11. Known limits at this stage
+## 11. Review, go-live and aftercare (M5)
+
+**The journey after the build passes QA:**
+1. The customer gets an email with the preview link, and their portal page shows it with **Approve** and **Request changes**. Each list of changes is one revision round. The allowance is copied from the package when the project opens (Sketch 1, Portrait 2, Masterpiece 4), so later price book edits never change a deal already made.
+2. A change request goes to the Builder with the last approved source, so it edits the site rather than starting again. The customer's words are treated as a request, not as instructions: anything outside the brief (new pages or features, invented facts) is declined and listed, and you get an alert to quote a variation.
+3. Past the allowance nothing is built. The request is saved, the customer is told a short quote follows, and the Approval Centre shows **Allow one more round** next to the alert, for goodwill or once a variation is paid.
+4. Approval asks for the balance (Stripe Checkout, same webhook as the deposit). The site can't go live until a balance matching the quote has cleared: the project workflow refuses it otherwise. A wrong amount is held and escalated.
+5. The balance triggers publishing: the exact build the customer approved is taken from storage and deployed to the project's production address (`<project>.pages.dev`). Monitoring starts, the customer gets the live link with the care plan offer, and any domain is connected.
+6. **Domains.** The customer enters their address on their page. If they own it, they get an email with the one DNS record to add (`www` CNAME) and how to forward the bare address; their email is never touched. If they paid the £15 add-on, it's registered at Porkbun after the balance clears, only if it costs no more than the £15 they paid (about $19.48), and only once; then it's put in their name, `www` is pointed at the site and the bare address forwards to `www`. Anything else (taken, too dear, no credit) comes to you as an alert. Every 15 minutes the worker checks Cloudflare until the domain is active, then moves the site and its monitoring to `https://www.<domain>`. If a customer hasn't added their record after 7 days, you're told.
+7. **Care plan, £29 a month.** Offered on the live page and email; started through Stripe Checkout and billed monthly by Stripe, which retries failed cards. On the plan, the customer can ask for up to two changes a month; each is built, checked and shown as a preview, and their live site doesn't change until they approve it. They can cancel from their page; it stops at the end of the paid month.
+8. **Monitoring.** Every 5 minutes the worker loads each live site. Two failures in a row open a ticket, alert you and tell the customer you're on it; recovery closes the ticket and tells them.
+9. **Help requests.** Customers with a live site can send one from their page. The Delivery agent (Claude, paid from that project's allowance) replies to plain questions, turns change requests from care plan customers into a change, and passes anything about money, complaints, cancelling or anything it's unsure of to you. Code checks its answer: a reply that mentions money, a billing or complaint matter, or a change request without the plan always comes to you.
+
+**To switch it on (one time):**
+
+| What | Where to get it | Variables | Service |
+|---|---|---|---|
+| Stripe events for the balance and care plan | Developers → Webhooks → your endpoint → add `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed` to the events already there | — | — |
+| Storage for builds | The same R2 bucket and variables as photos, now also needed on the **worker**: it keeps every build so the approved one is published unchanged | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | worker |
+| Porkbun (only for the £15 domain add-on) | porkbun.com: create an account, verify its email and phone, then Account → API Access → create a key. Test first with a sandbox key (starts `pk1_sb_`), which uses fake credit. For live registrations, top up the account credit from customer payments; nothing is bought on credit. | `PORKBUN_API_KEY`, `PORKBUN_SECRET_API_KEY` | api, worker |
+| Cloudflare custom domains | The existing Cloudflare API token needs **Pages: Edit** (it already has it if previews deploy) | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | worker |
+| Builder instructions | The Builder's stored instructions changed (start from the last source, customer files, declined requests). Re-run the provisioning step from section 9 and update `BUILDER_AGENT_ID`. Until then the same instructions are sent with each session, so builds still work. | `BUILDER_AGENT_ID` | worker |
+
+Until each one is set, nothing pretends to work: a missing Porkbun key leaves the domain waiting with an alert to you; missing R2 settings stop a build before any money is spent.
+
+**Trying it locally:** `scripts/demo-customer.ts` now also adds "Poole Joinery (demo)", whose first build has passed QA, so you can see the review page, send changes and approve.
+
+## 12. Known limits at this stage
 
 - Until M7, the dashboard uses a single password (HTTP Basic over HTTPS). M7 replaces it with passkey sign-in.
 - QA runs inside the worker. A separate QA runner service is only worth adding if builds queue behind QA.
 - Page speed (P5) is measured in the lab on a throttled phone. Responsiveness to taps (INP) needs real visitors, so it's measured after launch.
-- Customers can now upload photos (checked by their contents and stored privately in R2), but the Builder can't read them yet. Until it can, a photo-led brief is escalated to you before any build money is spent, and type-led briefs build normally.
+- The Builder now receives the customer's photos and logo. A photo-led brief with no usable photos still stops before any money is spent.
 - Replies from customers arrive in your Gmail inbox as normal. The system doesn't read them yet: that comes with the CRM agent, which needs revenue to run under the funding rule.
-- The balance payment (before go-live) uses the same Checkout and webhook code, but nothing requests it yet. That arrives with launch in M5.
+- Domain renewals: the registration date and expiry are recorded, but renewal billing and the reminder email aren't built yet. Porkbun's own renewal settings apply in the meantime, so check them in your Porkbun account before the first anniversary (December 2027 at the earliest).
+- The care plan's "30 minutes of changes a month" is enforced as two change requests a month; there's no time tracking.
+- A help request outside the portal (a reply to an email) still lands in your Gmail rather than becoming a ticket, until the CRM agent reads email.
+- None of M5 has run against live Stripe, Porkbun or Cloudflare yet: all of it is tested locally with stand-ins for those three services. The first real go-live is the proof.
 - The privacy notice promises retention periods (unaccepted quotes 2 years, records 6 years, uploads 12 months after launch). Nothing deletes data automatically yet, so until an automatic clean-up is built, deleting on time is a manual job.
 - When Livearte becomes a limited company, update section 1 of the terms and "Who we are" in the privacy notice, the portal footer in `apps/api/src/html.ts`, and both versions.
 - The Railway build now installs Chromium (`playwright install --with-deps chromium`). This is unverified on Railway until the first deploy.

@@ -59,3 +59,59 @@ export async function deployPreview(siteDir: string, project: string, branch: st
   if (!url) throw new Error(`Couldn't find the preview URL in wrangler's output:\n${out.slice(-2000)}`);
   return url;
 }
+
+/** The production address of a Pages project. */
+export const productionUrl = (project: string) => `https://${project}.pages.dev`;
+
+/**
+ * Publish an approved build to the project's production branch. The customer's address only
+ * ever serves a build they approved and paid for.
+ */
+export async function deployProduction(siteDir: string, project: string): Promise<string> {
+  await wrangler(["pages", "deploy", siteDir, `--project-name=${project}`, "--branch=main", "--commit-dirty=true"]);
+  return productionUrl(project);
+}
+
+export interface CustomDomainStatus {
+  /** Cloudflare's status: initializing, pending, active, deactivated, blocked or error. */
+  status: string;
+  detail?: string;
+}
+
+/** Custom domains on Cloudflare Pages, through the REST API (Pages Write permission). */
+export interface PagesDomains {
+  add(project: string, hostname: string): Promise<CustomDomainStatus>;
+  get(project: string, hostname: string): Promise<CustomDomainStatus>;
+}
+
+function toStatus(result: { status?: string; validation_data?: { status?: string; error_message?: string }; verification_data?: { status?: string; error_message?: string } }): CustomDomainStatus {
+  const detail = result.verification_data?.error_message ?? result.validation_data?.error_message ?? (result.validation_data?.status ? `certificate ${result.validation_data.status}` : undefined);
+  return { status: result.status ?? "unknown", detail };
+}
+
+export function cloudflarePagesDomains(fetchImpl: typeof fetch = fetch): PagesDomains {
+  const call = async (method: string, path: string, body?: unknown) => {
+    const { CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID } = credentials();
+    const res = await fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/${path}`, {
+      method,
+      headers: { authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`, "content-type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const json = (await res.json().catch(() => ({}))) as { success?: boolean; errors?: { code: number; message: string }[]; result?: Record<string, unknown> };
+    return { ok: res.ok && json.success !== false, status: res.status, json };
+  };
+  return {
+    async add(project, hostname) {
+      const r = await call("POST", `${encodeURIComponent(project)}/domains`, { name: hostname });
+      if (r.ok) return toStatus(r.json.result ?? {});
+      // Adding twice is fine: report the domain's current state instead.
+      if (r.json.errors?.some((e) => /already/i.test(e.message))) return this.get(project, hostname);
+      throw new Error(`Cloudflare refused ${hostname}: ${r.json.errors?.map((e) => `${e.code} ${e.message}`).join("; ") ?? r.status}`);
+    },
+    async get(project, hostname) {
+      const r = await call("GET", `${encodeURIComponent(project)}/domains/${encodeURIComponent(hostname)}`);
+      if (!r.ok) throw new Error(`Cloudflare couldn't read ${hostname}: ${r.json.errors?.map((e) => e.message).join("; ") ?? r.status}`);
+      return toStatus(r.json.result ?? {});
+    },
+  };
+}

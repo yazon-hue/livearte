@@ -1,5 +1,5 @@
 ---
-version: 2026-12-13
+version: 2026-12-14
 ---
 
 # Livearte privacy notice
@@ -33,7 +33,7 @@ If you give us details about other people, such as team members or reviewers, pl
 
 ## How we use AI
 
-We use AI tools to help write and design websites and to check them. What you give us for your website, including photos, is processed by Anthropic's Claude service for this purpose, under Anthropic's commercial terms, which don't allow it to train its models on our data. A person at Livearte oversees every project. We don't make decisions about you based only on automated processing that have legal or similarly significant effects. Every quote over £1,000 is decided by a person.
+We use AI tools to help write and design websites, to check them, and to answer help requests about your live site. What you give us for your website, including photos, is processed by Anthropic's Claude service for this purpose, under Anthropic's commercial terms, which don't allow it to train its models on our data. A person at Livearte oversees every project. We don't make decisions about you based only on automated processing that have legal or similarly significant effects. Every quote over £1,000 is decided by a person.
 
 ## Who we share it with
 
@@ -46,7 +46,7 @@ We use these providers to run our service. They process your data only on our in
 - **Anthropic:** the AI service described above.
 - **Telegram:** short alerts to the owner's phone, such as "deposit received from [your business]".
 - **Sentry:** reports of technical errors in our systems.
-- **Porkbun:** if your quote includes a domain name, we register it in your name, which means giving Porkbun your contact details as the registrant.
+- **Porkbun:** if your quote includes a domain name, we register it in your name, which means giving Porkbun your contact details as the registrant. Porkbun passes them to the registry for your domain (for .uk addresses, Nominet), as registration requires.
 
 Some of these providers process data outside the UK, including in the United States. Where they do, the transfer is protected by the UK's adequacy regulations (including the UK–US data bridge) or by contract terms approved for UK transfers.
 

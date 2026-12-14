@@ -1,7 +1,8 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { schema, type Executor } from "@livearte/db";
 import { issuePortalLink } from "../commands/portal";
 import { quoteView } from "../commands/sales";
+import { revisionSummary } from "../commands/review";
 
 export interface OutgoingEmail {
   to: string;
@@ -103,8 +104,10 @@ export async function composeCustomerEmail(db: Executor, kind: string, payload: 
         ].join("\n"),
       };
     }
-    default:
-      throw new Error(`No email template for ${kind}`);
+    default: {
+      if (typeof payload.projectId !== "string") throw new Error(`No email template for ${kind}`);
+      return composeProjectEmail(db, kind, payload as Record<string, unknown> & { projectId: string }, ctx, base);
+    }
   }
 }
 
@@ -119,4 +122,127 @@ export function ownerAlertText(payload: Record<string, unknown>): string {
   }
   if (payload.status && payload.providerRef) return `A payment was ${String(payload.status)}. Check the dashboard.`;
   return "Something needs your attention in the dashboard.";
+}
+
+/** Emails about a project after the deposit (M5): review, changes, balance, go-live, domain, care plan, support. */
+async function composeProjectEmail(db: Executor, kind: string, payload: Record<string, unknown> & { projectId: string }, ctx: EmailContext, base: string): Promise<OutgoingEmail> {
+  const [p] = await db.select().from(schema.projects).where(eq(schema.projects.id, payload.projectId));
+  if (!p) throw new Error(`project ${payload.projectId} not found`);
+  const { account, contact } = await customerContact(db, p.engagementId);
+  const portal = async () => `${base}/portal/${await issuePortalLink(db, p.engagementId, "system:email")}`;
+  const hi = `Hi ${firstName(contact.name)},`;
+  const mail = (subject: string, lines: string[]): OutgoingEmail => ({ to: contact.email, subject, text: [hi, ``, ...lines, ``, signOff(ctx)].join("\n") });
+  const [domain] = await db.select().from(schema.domains).where(eq(schema.domains.projectId, p.id));
+
+  switch (kind) {
+    case "email.review_ready": {
+      const [b] = await db.select().from(schema.builds).where(eq(schema.builds.id, String(payload.buildId)));
+      const r = await revisionSummary(db, p.id);
+      const rounds = p.wentLiveAt
+        ? `These are the changes you asked for. Nothing changes on your live site until you approve them.`
+        : r.allowance === null
+          ? `You can ask for as many rounds of changes as you need.`
+          : `Your package includes ${r.allowance} rounds of changes; you have ${r.remaining} left.`;
+      return mail(`Your website is ready to review`, [
+        `Your ${p.wentLiveAt ? "updated " : ""}website for ${account.name} is ready for you to look at:`,
+        b?.previewUrl ?? "(preview link to follow)",
+        ``,
+        `It has passed our quality checks. Have a look on your phone as well as a computer.`,
+        rounds,
+        ``,
+        `When you're happy, approve it here, or tell us what to change:`,
+        await portal(),
+      ]);
+    }
+    case "email.changes_over_limit":
+      return mail(`About your latest changes`, [
+        payload.kind === "care_change"
+          ? `Thanks for your request. Your care plan covers a couple of small changes each month, and you've used them for this month.`
+          : `Thanks for your notes. You've used all the rounds of changes included in your package.`,
+        ``,
+        `We've saved your request and will send you a short quote for it within one working day. Nothing changes until you agree.`,
+      ]);
+    case "email.balance_due": {
+      const [q] = await db.select().from(schema.quotes).where(and(eq(schema.quotes.engagementId, p.engagementId), eq(schema.quotes.status, "accepted")));
+      const balance = q ? (await quoteView(db, q.id)).totals.balancePence : null;
+      return mail(`Thank you for approving your website`, [
+        `Great news: you've approved your website for ${account.name}.`,
+        ``,
+        balance !== null ? `The balance of ${gbp(balance)} is now due. As soon as it clears, your site goes live.` : `The balance is now due. As soon as it clears, your site goes live.`,
+        ``,
+        `Pay securely here:`,
+        await portal(),
+      ]);
+    }
+    case "email.site_live": {
+      const [plan] = await db.select().from(schema.priceBook).where(and(eq(schema.priceBook.code, "care"), eq(schema.priceBook.active, true)));
+      const domainLine = domain
+        ? domain.mode === "register"
+          ? `We're registering ${domain.name} in your name now. We'll email you when your site is on it, usually within a day.`
+          : `Next we'll connect ${domain.name}. We'll email you the one setting to change at your domain company.`
+        : `If you'd like your own web address, reply to this email.`;
+      return mail(`Your website is live`, [
+        `Your website for ${account.name} is live:`,
+        p.liveUrl ?? "",
+        ``,
+        domainLine,
+        ...(plan
+          ? [
+              ``,
+              `To keep it looked after, our care plan is ${gbp(plan.pricePence)} a month and you can cancel any time. It includes:`,
+              ...((plan.inclusions as string[]) ?? []).map((i) => `  - ${i}`),
+              ``,
+              `You can start it here:`,
+              await portal(),
+            ]
+          : []),
+      ]);
+    }
+    case "email.changes_live":
+      return mail(`Your changes are live`, [`The changes you approved are now on your website:`, p.liveUrl ?? ""]);
+    case "email.domain_dns": {
+      if (!domain) throw new Error(`project ${p.id} has no domain`);
+      return mail(`One step to put your site on ${domain.name}`, [
+        `To put your new website on www.${domain.name}, log in to the company you bought ${domain.name} from and add this record in its DNS settings:`,
+        ``,
+        `  Type:  CNAME`,
+        `  Name:  www`,
+        `  Value: ${String(payload.target)}`,
+        ``,
+        `Leave every other record as it is, especially any for your email.`,
+        ``,
+        `So that ${domain.name} without the www also works, look for "URL forwarding" or "redirect" in the same place and forward ${domain.name} to https://www.${domain.name}.`,
+        ``,
+        `We'll check every few minutes and email you as soon as it's working. If you get stuck, reply with the name of your domain company and we'll walk you through it.`,
+      ]);
+    }
+    case "email.domain_active":
+      return mail(`Your website is now on www.${domain?.name ?? "your domain"}`, [`Your website is now live at:`, `https://www.${domain?.name ?? ""}`, ``, `It has a security certificate, so it shows the padlock in browsers.`]);
+    case "email.care_started":
+      return mail(`Your care plan has started`, [
+        `Thank you. Your care plan for ${account.name} has started. We'll watch your site around the clock and handle the small changes it includes.`,
+        ``,
+        `To ask for a change or get help, use your page here:`,
+        await portal(),
+        ``,
+        `You can cancel any time from the same page; it stops at the end of the month you've paid for.`,
+      ]);
+    case "email.care_ended":
+      return mail(`Your care plan has ended`, [`Your care plan has now ended. Your website stays live. If you'd like to restart it, you can do it from your page:`, await portal()]);
+    case "email.site_down":
+      return mail(`We're looking at your website`, [`Our checks show your website isn't loading at the moment. We've been alerted and are looking into it now. There's nothing you need to do; we'll email you when it's back.`]);
+    case "email.site_recovered":
+      return mail(`Your website is back`, [`Your website is loading normally again${typeof payload.minutes === "number" && payload.minutes > 0 ? ` (it was unavailable for about ${payload.minutes} minutes)` : ""}. Sorry for the interruption.`]);
+    case "email.ticket_reply": {
+      const [t] = await db.select().from(schema.supportTickets).where(eq(schema.supportTickets.id, String(payload.ticketId)));
+      if (!t?.reply) throw new Error(`ticket ${String(payload.ticketId)} has no reply`);
+      return { to: contact.email, subject: `Re: ${t.subject}`, text: t.reply };
+    }
+    case "email.ticket_received": {
+      const [t] = await db.select().from(schema.supportTickets).where(eq(schema.supportTickets.id, String(payload.ticketId)));
+      return mail(`Re: ${t?.subject ?? "your request"}`, [`Thanks for getting in touch. We've passed your message to the team and will reply within one working day.`]);
+    }
+    default:
+      throw new Error(`No email template for ${kind}`);
+  }
 }

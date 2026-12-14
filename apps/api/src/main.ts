@@ -2,7 +2,7 @@ import { z } from "zod";
 import { baseEnvSchema, captureError, createLogger, initSentry, loadEnv } from "@livearte/config";
 import { createDb, pingDb, recordHeartbeat } from "@livearte/db";
 import { currentPrivacyNotice, currentTerms } from "@livearte/core";
-import { r2Store, stripeGateway, verifyStripeEvent } from "@livearte/integrations";
+import { r2Store, stripeGateway, verifyStripeEvent, porkbunRegistrar, stripeSubscriptions } from "@livearte/integrations";
 import { buildServer } from "./server";
 
 const env = loadEnv(
@@ -32,6 +32,8 @@ const app = buildServer({
     privacy: () => currentPrivacyNotice(),
     verifyStripe: verifyStripeEvent,
     store: r2Store(),
+    subscriptions: stripeSubscriptions,
+    registrar: porkbunRegistrar(),
     contactEmail: env.PUBLIC_CONTACT_EMAIL,
   },
 });

@@ -11,6 +11,7 @@ Status: **approved 13 Dec 2026** · Living document: update it with every milest
 | Research for M2 | Done | `reports/Professional vs AI website design.md`: about 107 testable rules, each marked sourced or inferred |
 | M2 Design standards + skill | **Approved by the owner 13 Dec 2026, all eight judgement calls as proposed** | See "M2 as built" below and `docs/M2-SIGNOFF.md`. 82 QA tests pass. The rubric fails all 5 AI-default reference pages and passes all 5 professional ones. |
 | M4 Customer comms + commerce | **Code complete and tested locally; not yet run against live Stripe, R2, Gmail or Telegram** | Price book (your three packages, 50% deposit) and manual lead → package quote with no AI, through the £1,000 gate. Customer portal on the api service: private hashed links, quote and terms acceptance (blocked while the terms have `[CONFIRM]` gaps), Stripe Checkout deposits, a signature-checked webhook that holds wrong amounts and escalates refunds and disputes, and a requirements form with photo uploads to private R2 (files checked by their contents). Gmail (free) for outbound email, Telegram alerts, and the Approval Centre with alerts on the dashboard. Departure from the plan: Gmail instead of Postmark (Postmark won't send from a Gmail address). Not built yet: reading inbound email and the CRM agent (needs revenue under the funding rule), the balance payment request (M5), and passing photos to the Builder. Setup: RUNBOOK section 10. |
+| M5 Delivery + aftercare | **Code complete and tested locally; not yet run against live Stripe, Porkbun or Cloudflare** | Client review on the portal with revision rounds fixed per package (Sketch 1, Portrait 2, Masterpiece 4; owner decision 14 Dec 2026), changes built from the last approved source, out-of-scope requests declined and flagged, an owner "one more round" button. Balance via Stripe Checkout, publishing the exact approved build from R2 to production, go-live refused by the project workflow until the balance clears. Domains: customer-owned (one CNAME, their DNS untouched) or a £15 add-on bought at Porkbun in their name, only after the balance and only within what they paid. £29/month care plan on Stripe Billing with two changes a month, uptime checks every 5 minutes with tickets, and a Delivery agent answering help requests with money and complaints always routed to the owner. Builder now receives customer photos. Not built: domain renewal billing and reminders, reading inbound email. Setup: RUNBOOK section 11. |
 | M3 Build pipeline | **Code complete and tested locally; not yet run against Claude or Cloudflare** | See "M3 as built" below. Its exit test (3 real sites, your "agency quality" rating, first real token costs) needs an Anthropic API key and a Cloudflare account (RUNBOOK §9). |
 
 ### M3 as built
@@ -249,7 +250,7 @@ Enforced in three layers, so a prompt can't get around it:
 |---|---|
 | Discounts | Up to the floor in `price_book` (e.g. 10%). Anything deeper needs approval. |
 | Refunds, credit notes, cancelling a paid invoice | **Never.** Always needs approval. |
-| Any spend: ads, subscriptions, domains, stock images | **Never**, unless the customer pays first and the item is on an allow-list (e.g. a domain at cost, under £20). |
+| Any spend: ads, subscriptions, domains, stock images | **Never**, unless the customer pays first and the item is on an allow-list (the only one so far: a customer's domain, costing no more than the £15 they paid for it). |
 | Non-standard terms, guarantees, deadlines under 7 days | Never. Escalates. |
 | Starting a build | Only after the deposit clears through a Stripe webhook, never on a promise to pay. |
 
@@ -284,11 +285,12 @@ What this means in practice:
 | Postmark | Free developer tier (100 emails/month) | Enough for the first customers |
 | Cloudflare Pages, Stripe | Free; Stripe takes a fee from each payment | — |
 
-### Domains (planned for M5, owner decision 13 Dec 2026)
+### Domains (built in M5; owner decisions 13 and 14 Dec 2026)
 
 - **Registrar: Porkbun.** Its API can check availability and register domains, including .co.uk (about $4.68 for the first year and $5.66 to renew, checked Dec 2026).
 - **Registered in the customer's name.** The customer legally owns their domain, which avoids disputes if they leave.
-- **Paid from the deposit.** A domain is bought only after the deposit has cleared, only at cost and under the £20 allow-list price, and only once per project. The price appears as a line on the customer's quote. The purchase goes through the policy engine like any other spend.
+- **A fixed £15 add-on on the quote.** A domain is bought only after the balance has cleared (the add-on is part of the total), only if it costs no more than the £15 the customer paid, and only once per project. Dearer names come to you. The purchase goes through the policy engine (`evaluateDomainPurchase`).
+- **A domain the customer already owns** is connected with one `www` CNAME record they add themselves; we never take over their DNS. Sites are served on `www` because Cloudflare Pages only serves a bare domain whose DNS is on Cloudflare; the bare address forwards to `www`.
 - **Renewals** are billed to the customer each year. If they don't pay, the domain is not renewed, and you are told well before it lapses.
 - **Needed:** a Porkbun account with API access turned on. Its balance is topped up from customer payments, the same way as the AI credits.
 

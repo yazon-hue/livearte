@@ -5,7 +5,9 @@ import { audit } from "../ops/audit";
 import { enqueueTask } from "../ops/tasks";
 import { BriefSchema, validateBrief, type Brief, type BriefIssue } from "../delivery/brief";
 import { checkRequirements, RequirementsSchema, type Requirements, type RequirementsCheck } from "../delivery/requirements";
+import { raiseEscalation } from "../ops/escalations";
 import { transitionProject } from "./projects";
+import { startClientReview } from "./review";
 
 /**
  * Delivery commands: the only way requirements, briefs, builds and QA results are written.
@@ -27,6 +29,10 @@ export const TASK_TYPES = {
   writeBrief: "strategist.write_brief",
   build: "builder.build",
   runQa: "qa.run",
+  publish: "delivery.publish",
+  connectDomain: "delivery.connect_domain",
+  checkDomain: "delivery.check_domain",
+  answerTicket: "delivery.answer_ticket",
 } as const;
 
 async function projectRow(db: Executor, projectId: string) {
@@ -120,10 +126,17 @@ export async function saveBrief(db: Db, projectId: string, requirementsId: strin
 }
 
 /** Record that a Builder session has started. Attempt numbers are per project. */
-export async function startBuild(db: Executor, projectId: string, briefId: string, sessionId: string | null, actor: string): Promise<{ id: string; attempt: number }> {
+export async function startBuild(
+  db: Executor,
+  projectId: string,
+  briefId: string,
+  sessionId: string | null,
+  actor: string,
+  revisionId: string | null = null,
+): Promise<{ id: string; attempt: number }> {
   const [row] = await db.select({ n: sql<number>`coalesce(max(${schema.builds.attempt}), 0)` }).from(schema.builds).where(eq(schema.builds.projectId, projectId));
   const attempt = Number(row?.n ?? 0) + 1;
-  const [b] = await db.insert(schema.builds).values({ projectId, briefId, attempt, sessionId }).returning({ id: schema.builds.id });
+  const [b] = await db.insert(schema.builds).values({ projectId, briefId, attempt, sessionId, revisionId }).returning({ id: schema.builds.id });
   await audit(db, { actor, action: "build.started", entityType: "project", entityId: projectId, data: { buildId: b!.id, attempt, sessionId } });
   return { id: b!.id, attempt };
 }
@@ -152,7 +165,7 @@ export async function buildRow(db: Executor, buildId: string) {
 export async function finishBuild(
   db: Db,
   buildId: string,
-  result: { ok: true; repo?: string; commitSha?: string; previewUrl: string } | { ok: false; error: string },
+  result: { ok: true; repo?: string; commitSha?: string; previewUrl: string; artifactKey?: string; outOfScope?: string[] } | { ok: false; error: string },
   actor: string,
 ): Promise<void> {
   const [b] = await db.select().from(schema.builds).where(eq(schema.builds.id, buildId));
@@ -168,8 +181,25 @@ export async function finishBuild(
 
   await db
     .update(schema.builds)
-    .set({ status: "succeeded", repo: result.repo ?? null, commitSha: result.commitSha ?? null, previewUrl: result.previewUrl, finishedAt: new Date() })
+    .set({
+      status: "succeeded",
+      repo: result.repo ?? null,
+      commitSha: result.commitSha ?? null,
+      previewUrl: result.previewUrl,
+      artifactKey: result.artifactKey ?? null,
+      outOfScope: result.outOfScope?.length ? result.outOfScope : null,
+      finishedAt: new Date(),
+    })
     .where(eq(schema.builds.id, buildId));
+  if (result.outOfScope?.length) {
+    await raiseEscalation(db, {
+      kind: "out_of_scope",
+      summary: `The customer asked for ${result.outOfScope.length} change(s) outside what they paid for: ${result.outOfScope.join("; ").slice(0, 400)}. Quote a variation if they want them.`,
+      dedupeKey: `out_of_scope:${buildId}`,
+      entityType: "project",
+      entityId: b.projectId,
+    });
+  }
   await audit(db, { actor, action: "build.succeeded", entityType: "project", entityId: b.projectId, data: { buildId, previewUrl: result.previewUrl } });
   await transitionProject(db, b.projectId, "preview", actor);
   await transitionProject(db, b.projectId, "qa", actor);
@@ -235,6 +265,7 @@ export async function recordQaRun(
   let status: string;
   if (verdict.verdict === "pass") {
     status = await transitionProject(db, b.projectId, "qa_passed", actor);
+    if (status === "qa_passed") status = await startClientReview(db, b.projectId, buildId, actor);
   } else {
     await transitionProject(db, b.projectId, "qa_failed", actor);
     status = await transitionProject(db, b.projectId, "building", actor);

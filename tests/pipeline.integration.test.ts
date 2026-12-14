@@ -1,3 +1,4 @@
+import type { AssetStore } from "@livearte/integrations";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,6 +69,11 @@ async function readyProject(): Promise<string> {
 const status = async (p: string) => (await h.db.select().from(schema.projects).where(eq(schema.projects.id, p)))[0]!.status;
 const passReview = { summary: "ok", findings: REVIEW_RULES.map((ruleId) => ({ ruleId, page: "/", verdict: "pass", evidence: "", fix: "" })) };
 
+function memoryStore(): AssetStore {
+  const m = new Map<string, Uint8Array>();
+  return { put: async (k, b) => void m.set(k, b), get: async (k) => m.get(k)! };
+}
+
 describe("M3 pipeline", () => {
   it("requirements → brief → build → preview → QA catches the seeded contrast defect → back to the Builder with findings", async () => {
     const p = await readyProject();
@@ -79,6 +85,7 @@ describe("M3 pipeline", () => {
         deployed.push(`${project}@${branch}`);
         return server.url;
       },
+      store: memoryStore(),
     };
     const handlers = pipelineHandlers(deps);
 
@@ -106,6 +113,7 @@ describe("M3 pipeline", () => {
         throw new BuildFailedError('Builder session ended with outcome "max_iterations_reached"', "sesn_x");
       },
       deploy: async () => server.url,
+      store: memoryStore(),
     });
     // Drain the queue (the first test left a fix build queued for its own project).
     for (let i = 0; i < 10 && (await runOnce(h.db, "w2", handlers)); i++);

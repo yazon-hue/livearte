@@ -129,11 +129,14 @@ export const priceBook = pgTable(
   "price_book",
   {
     code: text("code").primaryKey(),
+    /** package: a website; addon: a one-off extra on a quote (domain); plan: a monthly subscription (care). */
+    kind: text("kind").notNull().default("package"),
     name: text("name").notNull(),
     description: text("description").notNull(),
     pricePence: integer("price_pence").notNull(),
     depositBp: integer("deposit_bp").notNull().default(5000),
-    maxPages: integer("max_pages").notNull(),
+    /** Packages only. */
+    maxPages: integer("max_pages"),
     /** Design revision rounds included; null means unlimited. */
     revisionRounds: integer("revision_rounds"),
     /** What the customer gets, as shown on the quote. */
@@ -145,7 +148,8 @@ export const priceBook = pgTable(
   (t) => [
     check("price_book_price_ck", sql`${t.pricePence} > 0`),
     check("price_book_deposit_ck", sql`${t.depositBp} between 1 and 10000`),
-    check("price_book_pages_ck", sql`${t.maxPages} >= 1`),
+    check("price_book_pages_ck", sql`${t.kind} <> 'package' or ${t.maxPages} >= 1`),
+    check("price_book_kind_ck", sql`${t.kind} in ('package','addon','plan')`),
   ],
 );
 
@@ -301,10 +305,15 @@ export const projects = pgTable(
     status: text("status").notNull().default("requirements"),
     statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
     qaLoops: integer("qa_loops").notNull().default(0),
+    /** Revision rounds included, copied from the package when the project opens; null means unlimited. */
+    revisionAllowance: integer("revision_allowance"),
+    /** The production address once live (pages.dev until a custom domain is active). */
+    liveUrl: text("live_url"),
+    wentLiveAt: timestamp("went_live_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("projects_engagement_uq").on(t.engagementId)],
+  (t) => [uniqueIndex("projects_engagement_uq").on(t.engagementId), check("projects_revision_allowance_ck", sql`${t.revisionAllowance} is null or ${t.revisionAllowance} >= 0`)],
 );
 
 /* ───────────────────────────── Delivery (M3) ───────────────────────────── */
@@ -372,6 +381,12 @@ export const builds = pgTable(
     repo: text("repo"),
     commitSha: text("commit_sha"),
     previewUrl: text("preview_url"),
+    /** The built site archive in private storage, so the approved build can be published unchanged. */
+    artifactKey: text("artifact_key"),
+    /** Set when this build applies a customer's revision round or a care-plan change. */
+    revisionId: uuid("revision_id"),
+    /** Requests the Builder declined as outside the agreed scope. */
+    outOfScope: jsonb("out_of_scope"),
     error: text("error"),
     createdAt: createdAt(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -547,5 +562,140 @@ export const escalations = pgTable(
   (t) => [
     uniqueIndex("escalations_open_dedupe_uq").on(t.dedupeKey).where(sql`${t.status} = 'open'`),
     check("escalations_status_ck", sql`${t.status} in ('open','resolved')`),
+  ],
+);
+
+/* ───────────────────────────── Delivery and aftercare (M5) ───────────────────────────── */
+
+/**
+ * A customer's change request on the preview (a revision round) or, once live, a small change
+ * under the care plan. Rounds count against projects.revision_allowance; past it, nothing is
+ * built and the request waits as over_limit for a variation quote.
+ */
+export const revisionRequests = pgTable(
+  "revision_requests",
+  {
+    id: id(),
+    projectId: uuid("project_id").notNull().references(() => projects.id),
+    kind: text("kind").notNull().default("revision"),
+    /** 1, 2, 3… for counted rounds; null when over the limit or under the care plan. */
+    round: integer("round"),
+    status: text("status").notNull().default("queued"),
+    changes: text("changes").notNull(),
+    source: text("source").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("revision_requests_project_idx").on(t.projectId),
+    uniqueIndex("revision_requests_round_uq").on(t.projectId, t.round),
+    check("revision_requests_kind_ck", sql`${t.kind} in ('revision','care_change')`),
+    check("revision_requests_status_ck", sql`${t.status} in ('queued','building','done','over_limit','declined')`),
+    check("revision_requests_source_ck", sql`${t.source} in ('portal','email','owner','ticket')`),
+    check("revision_requests_changes_ck", sql`length(${t.changes}) between 1 and 4000`),
+  ],
+);
+
+/**
+ * The customer's web address. "existing": they own it and add one DNS record we give them.
+ * "register": we buy it at Porkbun (the £15 add-on) and put it in their name.
+ */
+export const domains = pgTable(
+  "domains",
+  {
+    id: id(),
+    projectId: uuid("project_id").notNull().references(() => projects.id),
+    /** The bare domain, lower case, e.g. smithplumbing.co.uk. The site is served on www. */
+    name: text("name").notNull(),
+    mode: text("mode").notNull(),
+    status: text("status").notNull().default("requested"),
+    /** For mode "register": who the domain is registered to. */
+    registrant: jsonb("registrant"),
+    costUsdCents: integer("cost_usd_cents"),
+    orderRef: text("order_ref"),
+    registeredAt: timestamp("registered_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    /** Cloudflare's last word on the custom domain (pending, active, error…) and why. */
+    hostingStatus: text("hosting_status"),
+    hostingDetail: text("hosting_detail"),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    activeAt: timestamp("active_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("domains_project_uq").on(t.projectId),
+    uniqueIndex("domains_name_uq").on(t.name),
+    check("domains_mode_ck", sql`${t.mode} in ('existing','register')`),
+    check("domains_status_ck", sql`${t.status} in ('requested','registering','registered','connecting','awaiting_dns','active','failed')`),
+    check("domains_name_ck", sql`${t.name} ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$'`),
+  ],
+);
+
+/** A care plan subscription, billed monthly by Stripe. Stripe's webhooks are the source of truth. */
+export const subscriptions = pgTable(
+  "subscriptions",
+  {
+    id: id(),
+    engagementId: uuid("engagement_id").notNull().references(() => engagements.id),
+    projectId: uuid("project_id").notNull().references(() => projects.id),
+    planCode: text("plan_code").notNull().references(() => priceBook.code),
+    pricePence: integer("price_pence").notNull(),
+    providerRef: text("provider_ref").notNull(),
+    status: text("status").notNull(),
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("subscriptions_provider_ref_uq").on(t.providerRef),
+    index("subscriptions_project_idx").on(t.projectId),
+    check("subscriptions_status_ck", sql`${t.status} in ('active','past_due','cancelled')`),
+  ],
+);
+
+/** Uptime checks on each live client site, run by the worker every five minutes. */
+export const monitors = pgTable(
+  "monitors",
+  {
+    projectId: uuid("project_id").primaryKey().references(() => projects.id),
+    url: text("url").notNull(),
+    status: text("status").notNull().default("up"),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    lastStatusCode: integer("last_status_code"),
+    lastError: text("last_error"),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    downSince: timestamp("down_since", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check("monitors_status_ck", sql`${t.status} in ('up','down','paused')`)],
+);
+
+/** Help requests from customers and outage tickets from monitoring. */
+export const supportTickets = pgTable(
+  "support_tickets",
+  {
+    id: id(),
+    projectId: uuid("project_id").notNull().references(() => projects.id),
+    source: text("source").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    status: text("status").notNull().default("open"),
+    /** The Delivery agent's reading of it: question, change_request, fault, billing, other. */
+    category: text("category"),
+    reply: text("reply"),
+    repliedAt: timestamp("replied_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("support_tickets_project_idx").on(t.projectId, t.status),
+    check("support_tickets_source_ck", sql`${t.source} in ('customer','monitor','owner')`),
+    check("support_tickets_status_ck", sql`${t.status} in ('open','answered','escalated','closed')`),
+    check("support_tickets_body_ck", sql`length(${t.body}) between 1 and 4000`),
   ],
 );

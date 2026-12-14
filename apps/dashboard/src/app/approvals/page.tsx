@@ -1,7 +1,7 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { schema } from "@livearte/db";
-import { decideApproval, resolveEscalation } from "@livearte/core";
+import { allowExtraRound, decideApproval, resolveEscalation } from "@livearte/core";
 import { getDb } from "../../lib/db";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +30,16 @@ async function decide(formData: FormData) {
 async function resolve(formData: FormData) {
   "use server";
   await resolveEscalation(getDb(), String(formData.get("dedupeKey")));
+  revalidatePath("/approvals");
+}
+
+/** Past the revision allowance: build the held request as one extra round (goodwill, or once a variation is paid). */
+async function extraRound(formData: FormData) {
+  "use server";
+  const dedupeKey = String(formData.get("dedupeKey"));
+  const revisionId = dedupeKey.replace(/^revision_limit:/, "");
+  await allowExtraRound(getDb(), revisionId, "owner:dashboard");
+  await resolveEscalation(getDb(), dedupeKey);
   revalidatePath("/approvals");
 }
 
@@ -130,6 +140,12 @@ export default async function ApprovalCentre() {
                 <td>{when(e.createdAt)}</td>
                 <td>{e.summary}</td>
                 <td>
+                  {e.kind === "revision_limit" && (
+                    <form action={extraRound}>
+                      <input type="hidden" name="dedupeKey" value={e.dedupeKey} />
+                      <button>Allow one more round</button>
+                    </form>
+                  )}
                   <form action={resolve}>
                     <input type="hidden" name="dedupeKey" value={e.dedupeKey} />
                     <button className="secondary">Mark resolved</button>
