@@ -175,13 +175,21 @@ export const MAX_ASSETS_PER_PROJECT = 40;
 export const ASSET_KINDS = ["photo", "logo", "brand"] as const;
 
 /** Record a file the customer uploaded (already checked and stored). */
+/**
+ * Refuse a file before it is stored once the project already holds the most it may. Checking
+ * only after storing would leave refused files in storage, which could grow without limit.
+ */
+export async function assertAssetRoom(db: Executor, projectId: string): Promise<void> {
+  const [{ n }] = (await db.select({ n: count() }).from(schema.assets).where(eq(schema.assets.projectId, projectId))) as [{ n: number }];
+  if (n >= MAX_ASSETS_PER_PROJECT) throw new PolicyError("APPROVAL_REQUIRED", `That's the limit of ${MAX_ASSETS_PER_PROJECT} files. Email us if you need to send more.`);
+}
+
 export async function recordAsset(
   db: Executor,
   a: { projectId: string; kind: (typeof ASSET_KINDS)[number]; storageKey: string; filename: string; mime: string; width?: number; height?: number; description?: string },
   actor: string,
 ): Promise<string> {
-  const [{ n }] = (await db.select({ n: count() }).from(schema.assets).where(eq(schema.assets.projectId, a.projectId))) as [{ n: number }];
-  if (n >= MAX_ASSETS_PER_PROJECT) throw new PolicyError("APPROVAL_REQUIRED", `That's the limit of ${MAX_ASSETS_PER_PROJECT} files. Email us if you need to send more.`);
+  await assertAssetRoom(db, a.projectId);
   const [row] = await db
     .insert(schema.assets)
     .values({

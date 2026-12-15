@@ -20,6 +20,7 @@
     "skill:rules": "pnpm --filter @livearte/qa exec tsx src/rules-doc.ts",
     "qa:check": "pnpm --filter @livearte/qa check",
     "qa:calibrate": "pnpm --filter @livearte/qa calibrate",
+    "gmail:authorize": "pnpm --filter @livearte/integrations exec tsx --env-file-if-exists=../../.env src/gmail-authorize.ts",
     "agents:provision": "pnpm --filter @livearte/agents exec tsx --env-file-if-exists=../../.env src/provision.ts"
   },
   "devDependencies": {

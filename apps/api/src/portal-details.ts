@@ -7,6 +7,7 @@ import { schema, type Db } from "@livearte/db";
 import {
   ASSET_KINDS,
   checkRequirements,
+  assertAssetRoom,
   FORM_ROWS,
   formFromRequirements,
   latestRequirements,
@@ -252,6 +253,12 @@ export function registerDetails(app: FastifyInstance, deps: DetailsDeps): void {
         html(reply, status, "Upload", `<div class="err" role="alert">${esc(message)}</div>${uploadForm(t, await projectAssets(db, o.project.id), deps.contactEmail)}`);
 
       if (!req.isMultipart()) return fail(400, "Please choose a file to upload.");
+      try {
+        await assertAssetRoom(db, o.project.id);
+      } catch (err) {
+        if (err instanceof PolicyError) return fail(409, err.message);
+        throw err;
+      }
       const file = await req.file();
       if (!file) return fail(400, "Please choose a file to upload.");
       const field = (n: string) => {

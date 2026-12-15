@@ -10,6 +10,13 @@ import { freshDb } from "./helpers";
  * M4 messaging: quote and deposit emails to the customer, alerts to you. The senders here
  * record instead of sending; the composition, portal links and outbox are the real ones.
  */
+const GMAIL_API_ENV = {
+  GMAIL_USER: "livearte.test@gmail.com",
+  GMAIL_CLIENT_ID: "cid.apps.googleusercontent.com",
+  GMAIL_CLIENT_SECRET: "SECRET-xyz",
+  GMAIL_REFRESH_TOKEN: "1//REFRESH",
+};
+
 let h: Awaited<ReturnType<typeof freshDb>>;
 beforeAll(async () => {
   h = await freshDb();
@@ -78,16 +85,67 @@ describe("channels", () => {
   });
 
   it("lists each missing setting instead of pretending", () => {
-    for (const k of ["GMAIL_USER", "GMAIL_APP_PASSWORD", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]) delete process.env[k];
+    for (const k of ["GMAIL_USER", "GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]) delete process.env[k];
     const ch = productionChannels(undefined);
     expect(ch.email).toBeUndefined();
     expect(ch.notify).toBeUndefined();
     expect(ch.missing.map((m) => m.variable)).toEqual(["GMAIL_USER", "TELEGRAM_BOT_TOKEN"]);
     expect(() => gmailSender()).toThrow(MissingIntegrationError);
 
+    // An app password alone is no longer enough: Railway blocks SMTP, so sending needs the API.
     Object.assign(process.env, { GMAIL_USER: "livearte.test@gmail.com", GMAIL_APP_PASSWORD: "abcd efgh ijkl mnop" });
+    expect(productionChannels(undefined).missing.map((m) => m.variable)).toEqual(["GMAIL_CLIENT_ID", "TELEGRAM_BOT_TOKEN"]);
+
+    Object.assign(process.env, GMAIL_API_ENV);
     expect(productionChannels(undefined).missing.map((m) => m.variable)).toEqual(["PUBLIC_PORTAL_URL", "TELEGRAM_BOT_TOKEN"]);
     expect(productionChannels("https://portal.example").email).toBeDefined();
+  });
+
+  it("sends through the Gmail API with one token refresh, as the business address", async () => {
+    Object.assign(process.env, GMAIL_API_ENV);
+    const calls: { url: string; init: RequestInit }[] = [];
+    const sender = gmailSender(async (url, init) => {
+      calls.push({ url: String(url), init: init! });
+      return String(url).includes("oauth2")
+        ? new Response(JSON.stringify({ access_token: "at-1", expires_in: 3600 }))
+        : new Response(JSON.stringify({ id: "gm-1" }));
+    });
+    const sent = await sender.send({ to: "ann@plumbing.example", subject: "Your quote", text: "Hello Ann", idempotencyKey: "outbox:42" });
+    await sender.send({ to: "ann@plumbing.example", subject: "Again", text: "Hi", idempotencyKey: "outbox:43" });
+
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://oauth2.googleapis.com/token",
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    ]);
+    const refresh = new URLSearchParams(String(calls[0]!.init.body));
+    expect(Object.fromEntries(refresh)).toMatchObject({ grant_type: "refresh_token", client_id: "cid.apps.googleusercontent.com", refresh_token: "1//REFRESH" });
+    expect((calls[1]!.init.headers as Record<string, string>).authorization).toBe("Bearer at-1");
+    const mime = Buffer.from(JSON.parse(String(calls[1]!.init.body)).raw, "base64url").toString();
+    expect(mime).toContain("From: Livearte <livearte.test@gmail.com>");
+    expect(mime).toContain("To: ann@plumbing.example");
+    expect(mime).toContain("Subject: Your quote");
+    expect(mime).toContain("Message-ID: <outbox-42@livearte.mail>");
+    expect(mime).toContain("Hello Ann");
+    expect(sent.messageId).toBe("<outbox-42@livearte.mail>");
+  });
+
+  it("Gmail errors never reveal the secrets, and a revoked token says how to fix it", async () => {
+    Object.assign(process.env, GMAIL_API_ENV);
+    const msg = { to: "a@b.example", subject: "s", text: "t", idempotencyKey: "k" };
+    const revoked = gmailSender(async () => new Response('{"error":"invalid_grant"}', { status: 400 }));
+    await expect(revoked.send(msg)).rejects.toThrow(/pnpm gmail:authorize/);
+
+    const leaky = gmailSender(async () => new Response("bad client SECRET-xyz token 1//REFRESH", { status: 401 }));
+    const err = await leaky.send(msg).catch((e: Error) => e.message);
+    expect(err).toContain("401");
+    expect(err).not.toContain("SECRET-xyz");
+    expect(err).not.toContain("1//REFRESH");
+
+    const refused = gmailSender(async (url) =>
+      String(url).includes("oauth2") ? new Response(JSON.stringify({ access_token: "at", expires_in: 3600 })) : new Response("quota", { status: 429 }),
+    );
+    await expect(refused.send(msg)).rejects.toThrow(/Gmail refused the email: 429 quota/);
   });
 
   it("Telegram errors never reveal the bot token", async () => {

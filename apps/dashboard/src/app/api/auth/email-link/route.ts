@@ -19,7 +19,7 @@ export async function POST() {
     const token = await issueEmailLink(getDb());
     const link = `${origin}/auth/link?token=${token}`;
     // Development only: with no Gmail set up, the link is printed in this server's terminal.
-    if (local && (!to || !process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD)) {
+    if (local && (!to || !process.env.GMAIL_USER || !process.env.GMAIL_REFRESH_TOKEN)) {
       console.info(`\nDashboard sign-in link (development only):\n${link}\n`);
       return back("sent=1");
     }

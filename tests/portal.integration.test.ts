@@ -9,8 +9,10 @@ import {
   formFromRequirements,
   issuePortalLink,
   latestRequirements,
+  MAX_ASSETS_PER_PROJECT,
   parseTerms,
   quotePackage,
+  recordAsset,
   registerManualLead,
   resolvePortalToken,
   revokePortalLinks,
@@ -384,6 +386,17 @@ describe("details and photos after the deposit", () => {
     } finally {
       store = memory;
     }
+  });
+
+  it("at the file limit, refuses the next upload before anything reaches storage", async () => {
+    const c = await paidCustomer();
+    for (let i = 0; i < MAX_ASSETS_PER_PROJECT; i++)
+      await recordAsset(h.db, { projectId: c.projectId, kind: "photo", storageKey: `projects/${c.projectId}/seed-${i}.jpg`, filename: `${i}.jpg`, mime: "image/jpeg", description: "Seed" }, "customer:portal");
+    const before = stored.size;
+    const res = await upload(c.token, { kind: "photo", description: "One too many" }, { name: "extra.jpg", type: "image/jpeg", bytes: jpeg });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toContain(`limit of ${MAX_ASSETS_PER_PROJECT} files`);
+    expect(stored.size).toBe(before);
   });
 
   it("a complete form starts the design work and closes the form", async () => {
