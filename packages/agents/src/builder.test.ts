@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_BRIEF } from "@livearte/core";
-import { builderIds, builderOutcomeRubric, builderTask, driveSession, parseOutOfScope } from "./builder";
+import { builderIds, builderOutcomeRubric, builderTask, downloadOutput, driveSession, parseOutOfScope } from "./builder";
 import { MissingCredentialError } from "./model";
 
 /** Test double for the Managed Agents session API: replays scripted event streams. */
@@ -104,5 +104,44 @@ describe("builder tasks for fixes and changes", () => {
     expect(parseOutOfScope("not json")).toEqual([]);
     expect(parseOutOfScope('{"a":1}')).toEqual([]);
     expect(parseOutOfScope(JSON.stringify(Array(30).fill("y".repeat(500))))).toHaveLength(20);
+  });
+});
+
+describe("downloading the Builder's outputs", () => {
+  const file = (id: string, filename: string, at: string) => ({ id, filename, created_at: at, downloadable: true });
+  const fake = (list: ReturnType<typeof file>[], gone: string[]) => {
+    const asked: string[] = [];
+    const client = {
+      beta: {
+        files: {
+          list: async function* () {
+            yield* list;
+          },
+          download: async (id: string) => {
+            asked.push(id);
+            if (gone.includes(id)) throw new Anthropic.NotFoundError(404, {}, `File ${id} not found`, new Headers());
+            return new Response(id);
+          },
+        },
+      },
+    } as unknown as Anthropic;
+    return { client, asked };
+  };
+
+  it("takes the newest copy of a file the session wrote more than once", async () => {
+    const { client, asked } = fake([file("old", "site.tar.gz", "2026-12-15T17:30:00Z"), file("new", "site.tar.gz", "2026-12-15T17:38:00Z")], []);
+    expect(await (await downloadOutput(client, "sesn_1", "site.tar.gz"))!.text()).toBe("new");
+    expect(asked).toEqual(["new"]);
+  });
+
+  it("moves on to the next copy when one has been replaced (404)", async () => {
+    const { client, asked } = fake([file("a", "site.tar.gz", "2026-12-15T17:30:00Z"), file("b", "site.tar.gz", "2026-12-15T17:38:00Z")], ["b"]);
+    expect(await (await downloadOutput(client, "sesn_1", "site.tar.gz"))!.text()).toBe("a");
+    expect(asked).toEqual(["b", "a"]);
+  });
+
+  it("returns nothing for a file the session never wrote", async () => {
+    const { client } = fake([file("a", "site.tar.gz", "2026-12-15T17:30:00Z")], []);
+    expect(await downloadOutput(client, "sesn_1", "handoff.md")).toBeUndefined();
   });
 });

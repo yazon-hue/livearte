@@ -225,25 +225,24 @@ export async function runBuild(
   if (outcome !== "satisfied") throw new BuildFailedError(`Builder session ended with outcome "${outcome}"`, session.id);
 
   const out = mkdtempSync(join(tmpdir(), "la-site-"));
-  const files = await listOutputs(client, session.id);
-  const site = files.find((f) => f.filename === "site.tar.gz");
-  if (!site) throw new BuildFailedError("The Builder didn't write site.tar.gz", session.id);
+  const fetchOutput = (name: string) => downloadOutput(client, session.id, name);
+  const siteBytes = await fetchOutput("site.tar.gz");
+  if (!siteBytes) throw new BuildFailedError("The Builder didn't write site.tar.gz", session.id);
   const archive = join(out, "site.tar.gz");
-  writeFileSync(archive, Buffer.from(await (await client.beta.files.download(site.id)).arrayBuffer()));
+  writeFileSync(archive, Buffer.from(await siteBytes.arrayBuffer()));
   const siteDir = join(out, "site");
   mkdirSync(siteDir);
   execFileSync("tar", ["-xzf", "site.tar.gz", "-C", "site"], { cwd: out });
   if (!existsSync(join(siteDir, "index.html"))) throw new BuildFailedError("site.tar.gz has no index.html at its root", session.id);
-  const handoffFile = files.find((f) => f.filename === "handoff.md");
-  const handoff = handoffFile ? await (await client.beta.files.download(handoffFile.id)).text() : undefined;
-  const sourceFile = files.find((f) => f.filename === "source.tar.gz");
+  const handoff = await (await fetchOutput("handoff.md"))?.text();
+  const sourceBytes = await fetchOutput("source.tar.gz");
   let sourceArchive: string | undefined;
-  if (sourceFile) {
+  if (sourceBytes) {
     sourceArchive = join(out, "source.tar.gz");
-    writeFileSync(sourceArchive, Buffer.from(await (await client.beta.files.download(sourceFile.id)).arrayBuffer()));
+    writeFileSync(sourceArchive, Buffer.from(await sourceBytes.arrayBuffer()));
   }
-  const scopeFile = files.find((f) => f.filename === "out-of-scope.json");
-  const outOfScope = scopeFile ? parseOutOfScope(await (await client.beta.files.download(scopeFile.id)).text()) : [];
+  const scopeText = await (await fetchOutput("out-of-scope.json"))?.text();
+  const outOfScope = scopeText ? parseOutOfScope(scopeText) : [];
   return { sessionId: session.id, siteDir, siteArchive: archive, sourceArchive, outcome, usd: budgetUsd, handoff, outOfScope };
 }
 
@@ -347,10 +346,36 @@ export async function driveSession(client: Anthropic, sessionId: string, kickoff
   return "timeout";
 }
 
+/**
+ * Download the newest copy of one output file. The Builder rewrites its outputs on each pass of
+ * the outcome loop, so the session's list can still name a copy that has since been replaced
+ * (404). Try the newest first; on a 404, list again and try the next.
+ */
+export async function downloadOutput(client: Anthropic, sessionId: string, filename: string): Promise<Response | undefined> {
+  const tried = new Set<string>();
+  for (let round = 0; round < 3; round++) {
+    const candidates = (await listOutputs(client, sessionId))
+      .filter((f) => f.filename === filename && !tried.has(f.id))
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    if (candidates.length === 0 && round === 0) return undefined;
+    for (const f of candidates) {
+      tried.add(f.id);
+      try {
+        return await client.beta.files.download(f.id);
+      } catch (err) {
+        if (!(err instanceof Anthropic.NotFoundError)) throw err;
+      }
+    }
+    await sleep(2000);
+  }
+  throw new Error(`No downloadable copy of ${filename} in session ${sessionId} (tried ${tried.size})`);
+}
+
 async function listOutputs(client: Anthropic, sessionId: string) {
   for (let i = 0; i < 5; i++) {
-    const list = await client.beta.files.list({ scope_id: sessionId, betas: ["managed-agents-2026-04-01"] });
-    const files = list.data.filter((f) => f.downloadable);
+    // Every page: after several passes there can be more copies than fit on the first one.
+    const files = [];
+    for await (const f of client.beta.files.list({ scope_id: sessionId, betas: ["managed-agents-2026-04-01"] })) if (f.downloadable) files.push(f);
     if (files.length) return files;
     await sleep(2000);
   }
