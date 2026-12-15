@@ -35,7 +35,7 @@ export interface PlacesApi {
 const PLACES = "https://places.googleapis.com/v1";
 
 export function googlePlaces(fetchImpl: typeof fetch = fetch): PlacesApi {
-  const key = process.env.GOOGLE_PLACES_API_KEY;
+  const key = process.env.GOOGLE_PLACES_API_KEY?.trim();
   if (!key) throw new MissingIntegrationError("GOOGLE_PLACES_API_KEY", "finding local businesses on Google Maps");
   const call = async (url: string, init: RequestInit, mask: string) => {
     const res = await fetchImpl(url, {
@@ -117,7 +117,7 @@ export interface CompaniesHouseApi {
 
 /** Companies House public data API (free key; the key is the Basic-auth username). 600 calls per 5 minutes. */
 export function companiesHouse(fetchImpl: typeof fetch = fetch): CompaniesHouseApi {
-  const key = process.env.COMPANIES_HOUSE_API_KEY;
+  const key = process.env.COMPANIES_HOUSE_API_KEY?.trim();
   if (!key) throw new MissingIntegrationError("COMPANIES_HOUSE_API_KEY", "checking whether a business is a registered company (which decides if we may email it)");
   const auth = `Basic ${Buffer.from(`${key}:`).toString("base64")}`;
   return {
@@ -155,7 +155,7 @@ export interface SpeedResult {
 
 /** Google's lab test on a throttled phone. A key raises the quota; without one, results may be refused (then null). */
 export function pageSpeed(fetchImpl: typeof fetch = fetch): { run(url: string): Promise<SpeedResult> } {
-  const key = process.env.PAGESPEED_API_KEY;
+  const key = process.env.PAGESPEED_API_KEY?.trim() || undefined;
   return {
     async run(url) {
       const qs = new URLSearchParams({ url, strategy: "MOBILE", category: "PERFORMANCE" });

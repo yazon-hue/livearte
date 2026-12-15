@@ -49,9 +49,9 @@ I'll do these with you in the browser pane: you sign in, I click through, and I 
 - [x] Cloudflare: API token with Pages: Edit, account id, a private R2 bucket (§9, §10)
 - [x] Stripe **test** keys and a test-mode webhook to `https://<api>/webhooks/stripe` (§10)
 - [x] Gmail API (OAuth refresh token), Telegram bot token and chat id (§10)
-- [ ] Dashboard: `DASHBOARD_ORIGIN`, `OWNER_EMAIL`; sign in by email link and add a passkey on your phone (§13)
-- [ ] Google Places and PageSpeed key with a £1 budget alert, Companies House key (§12)
-- [ ] A separate outreach mailbox (§12). Outreach stays in **shadow mode** for the test run.
+- [x] Dashboard: `DASHBOARD_ORIGIN`, `OWNER_EMAIL`; sign in by email link and add a passkey on your phone (§13)
+- [x] Google Places and PageSpeed key with a £1 budget alert, Companies House key (§12)
+- [ ] A separate outreach mailbox (§12). Outreach stays in **shadow mode** for the test run. Deferred until after the first sale (owner, 15 Dec 2026); it also needs Railway Pro or a move to the Gmail API before live sending.
 - [ ] Optional: Porkbun (sandbox key first), Stannp
 
 ## 3. The 48-hour test run
