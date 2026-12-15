@@ -32,6 +32,9 @@ async function customerContact(db: Executor, engagementId: string) {
   return { account: account!, contact: contact as typeof contact & { email: string } };
 }
 
+/** On every email a website form can trigger: anyone can type an address in, so the owner of it can ignore us. */
+const NOT_YOU = `If you didn't ask for this, someone may have typed your address by mistake. You can ignore it: nothing happens unless the quote is accepted, and it closes by itself after 30 days.`;
+
 const signOff = (ctx: EmailContext) => `Thanks,\n${ctx.businessName}\n${ctx.businessEmail}`;
 
 /** Build the customer email for an outbox item. Each call issues a fresh private portal link. */
@@ -61,9 +64,46 @@ export async function composeCustomerEmail(db: Executor, kind: string, payload: 
           link,
           ``,
           `The link is private to you and works for 30 days. If you have any questions, just reply to this email.`,
+          ...(v.account.source === "website" ? [``, NOT_YOU] : []),
           ``,
           signOff(ctx),
         ].join("\n"),
+      };
+    }
+    case "email.portal_link": {
+      // A known email started again on our website: a fresh link to what they already have.
+      const engagementId = String(payload.engagementId);
+      const { account } = await customerContact(db, engagementId);
+      const [contact] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, String(payload.contactId)));
+      if (!contact?.email || contact.accountId !== account.id) throw new Error(`contact ${String(payload.contactId)} doesn't belong to ${account.name}`);
+      const link = `${base}/portal/${await issuePortalLink(db, engagementId, "system:email")}`;
+      return {
+        to: contact.email,
+        subject: `Your Livearte link for ${account.name}`,
+        text: [
+          `Hi ${firstName(contact.name)},`,
+          ``,
+          `You asked for a link to your page with us. Here it is:`,
+          link,
+          ``,
+          `It's private to you and works for 30 days. Your quote, payments and project are all there. If you wanted something new, just reply and tell us.`,
+          ``,
+          NOT_YOU,
+          ``,
+          signOff(ctx),
+        ].join("\n"),
+      };
+    }
+    case "email.enquiry_received": {
+      const { account, contact } = await customerContact(db, String(payload.engagementId));
+      const why =
+        payload.reason === "approval"
+          ? `Because it's one of our larger projects, Vincent checks every Masterpiece quote himself before it's sent. You'll have it within one working day.`
+          : `You weren't sure which package suits you, which is fine: Vincent will reply personally within one working day to talk it through.`;
+      return {
+        to: contact.email,
+        subject: `Thanks: we've got your request for ${account.name}`,
+        text: [`Hi ${firstName(contact.name)},`, ``, `Thanks for starting your website with us.`, ``, why, ``, `Nothing is agreed and you won't pay anything until you've seen your quote and said yes. If you have questions meanwhile, just reply.`, ``, NOT_YOU, ``, signOff(ctx)].join("\n"),
       };
     }
     case "email.deposit_received": {

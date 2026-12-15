@@ -51,6 +51,8 @@ I'll do these with you in the browser pane: you sign in, I click through, and I 
 - [x] Gmail API (OAuth refresh token), Telegram bot token and chat id (§10)
 - [x] Dashboard: `DASHBOARD_ORIGIN`, `OWNER_EMAIL`; sign in by email link and add a passkey on your phone (§13)
 - [x] Google Places and PageSpeed key with a £1 budget alert, Companies House key (§12)
+- [ ] Domain for the website (for example livearte.co.uk) on the api, with `PUBLIC_URL` and `PUBLIC_PORTAL_URL` updated, and the Stripe webhook and Better Stack monitor moved to it (§16)
+- [ ] Cloudflare Turnstile site key and secret key on the api (§16)
 - [ ] A separate outreach mailbox (§12). Outreach stays in **shadow mode** for the test run. Deferred until after the first sale (owner, 15 Dec 2026); it also needs Railway Pro or a move to the Gmail API before live sending.
 - [ ] Optional: Porkbun (sandbox key first), Stannp
 
@@ -60,6 +62,7 @@ Settings → **Test run** → allow up to **£15** of AI. That's a one-off, show
 
 During the 48 hours, from your phone:
 
+- [ ] On the landing page, type a business name and start: use your own address, choose Portrait, and check the quote email arrives with a working link
 - [ ] Accept a test quote on the portal and pay with Stripe's test card `4242 4242 4242 4242`
 - [ ] Fill in the details form, then wait for the preview email
 - [ ] Ask for one round of changes, then approve the site and pay the balance with the test card

@@ -1,0 +1,2 @@
+ALTER TABLE "accounts" DROP CONSTRAINT "accounts_source_ck";--> statement-breakpoint
+ALTER TABLE "accounts" ADD CONSTRAINT "accounts_source_ck" CHECK ("accounts"."source" in ('manual','places','companies_house','website'));

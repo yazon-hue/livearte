@@ -140,9 +140,9 @@ describe("portal links", () => {
 
 describe("terms", () => {
   it("your real terms and privacy notice are complete, and the owner's review note never shows", () => {
-    for (const doc of [currentTerms(), currentPrivacyNotice()]) {
+    for (const [doc, version] of [[currentTerms(), "2026-12-14"], [currentPrivacyNotice(), "2026-12-15"]] as const) {
       expect(doc.unconfirmed).toEqual([]);
-      expect(doc.version).toBe("2026-12-14");
+      expect(doc.version).toBe(version);
       expect(doc.markdown).not.toContain("Draft for the owner");
     }
     expect(currentTerms().markdown).toContain("trading name of Vincent Reineke, a sole trader");

@@ -20,6 +20,7 @@ export * from "./commands/suppression";
 export * from "./commands/commercial";
 export * from "./commands/sales";
 export * from "./commands/portal";
+export * from "./commands/inbound";
 export * from "./commands/projects";
 export * from "./commands/review";
 export * from "./commands/domains";

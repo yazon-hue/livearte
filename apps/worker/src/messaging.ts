@@ -20,6 +20,8 @@ export const CUSTOMER_EMAIL_KINDS = [
   "email.site_recovered",
   "email.ticket_reply",
   "email.ticket_received",
+  "email.portal_link",
+  "email.enquiry_received",
 ] as const;
 
 /**

@@ -50,7 +50,7 @@ export const accounts = pgTable(
     phoneE164: text("phone_e164"),
     postcode: text("postcode"),
     sector: text("sector"),
-    /** Where we found them. Google Places content is never stored here, only the place id (Google's terms). */
+    /** Where we found them (website: they started on our own site). Google Places content is never stored here, only the place id (Google's terms). */
     source: text("source").notNull().default("manual"),
     /** Companies House status (active, dissolved…), when the business is a registered company. */
     companyStatus: text("company_status"),
@@ -77,7 +77,7 @@ export const accounts = pgTable(
     uniqueIndex("accounts_phone_uq").on(t.phoneE164),
     check("accounts_legal_form_ck", sql`${t.legalForm} in ('ltd','llp','plc','sole_trader','partnership','other','unknown')`),
     check("accounts_kind_ck", sql`${t.kind} in ('prospect','customer')`),
-    check("accounts_source_ck", sql`${t.source} in ('manual','places','companies_house')`),
+    check("accounts_source_ck", sql`${t.source} in ('manual','places','companies_house','website')`),
     check("accounts_lead_channel_ck", sql`${t.leadChannel} is null or ${t.leadChannel} in ('email','letter','none')`),
     check("accounts_lead_score_ck", sql`${t.leadScore} is null or ${t.leadScore} between 0 and 100`),
     index("accounts_prospect_idx").on(t.kind, t.prospectStatus),

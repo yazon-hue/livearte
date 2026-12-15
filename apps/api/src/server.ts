@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerOptOut } from "./optout";
 import { registerPortal, type PortalDeps } from "./portal";
+import { registerSite, type SiteDeps } from "./site";
 
 export interface ServerDeps {
   version: string;
@@ -9,6 +10,8 @@ export interface ServerDeps {
   logger?: boolean | object;
   /** Customer portal and payment webhooks (M4). Left out, only the health endpoints exist. */
   portal?: PortalDeps;
+  /** The public landing page and start form (needs the portal for its database and terms). */
+  site?: Pick<SiteDeps, "human" | "startsPerHourPerIp">;
 }
 
 /** Portal URLs carry a secret token; logs show only the start of it. */
@@ -35,6 +38,10 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   if (deps.portal) {
     registerPortal(app, deps.portal);
     registerOptOut(app, deps.portal.db);
+    if (deps.site) {
+      const { db, publicUrl, contactEmail, terms } = deps.portal;
+      registerSite(app, { db, publicUrl, contactEmail, terms, ...deps.site });
+    }
   }
   return app;
 }

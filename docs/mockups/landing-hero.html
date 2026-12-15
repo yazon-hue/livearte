@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Livearte · hero mockup v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=Cormorant+SC:wght@500&family=Jost:wght@300;400;500&family=Young+Serif&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=DM+Serif+Display:ital@0;1&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#0f0e0c; --cream:#EDE6D6; --gold:#C9A45C; --gold2:#E9CF8E; --muted:#a39c8f; --line:#2a2722; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--ink); color:var(--cream); font:18px/1.55 "Cormorant Garamond", Georgia, serif; overflow-x:hidden; }
+  a { color:inherit; }
+
+  /* ---------- Livearte chrome ---------- */
+  .bar { position:relative; z-index:3; display:flex; justify-content:space-between; align-items:center; padding:24px clamp(20px,5vw,64px); }
+  .logo { font:500 21px "Cormorant SC", serif; letter-spacing:.38em; color:var(--gold); text-decoration:none; }
+  .bar nav { display:flex; gap:30px; align-items:center; font:400 12px Jost, sans-serif; letter-spacing:.2em; text-transform:uppercase; }
+  .bar nav a { text-decoration:none; color:#cfc8b8; }
+  .bar nav a:hover { color:var(--gold); }
+  .bar .start { border:1px solid var(--gold); color:var(--gold); padding:11px 16px; }
+
+  .hero { position:relative; min-height:calc(100vh - 80px); overflow:hidden; isolation:isolate; }
+  #dust { position:absolute; inset:0; z-index:-1; width:100%; height:100%; }
+  .glow { position:absolute; z-index:-1; width:900px; height:900px; left:var(--gx,70%); top:var(--gy,40%); transform:translate(-50%,-50%); background:radial-gradient(closest-side, rgba(201,164,92,.16), rgba(201,164,92,0)); pointer-events:none; transition:left .6s ease-out, top .6s ease-out; }
+  .grain { position:absolute; inset:0; z-index:-1; opacity:.06; pointer-events:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .wrap { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:clamp(28px,4vw,64px); align-items:center; max-width:1380px; margin:0 auto; padding:clamp(24px,5vw,64px) clamp(20px,5vw,64px) 90px; }
+
+  .kicker { font:400 12px Jost, sans-serif; letter-spacing:.3em; text-transform:uppercase; color:var(--gold); margin:0 0 22px; display:flex; align-items:center; gap:14px; }
+  .kicker::before { content:""; width:38px; height:1px; background:var(--gold); }
+  h1 { font-weight:400; font-size:clamp(46px,5.6vw,84px); line-height:.98; margin:0 0 24px; letter-spacing:-.015em; }
+  h1 .w { display:inline-block; }
+  h1 em { font-style:italic; padding-right:.06em; background:linear-gradient(100deg, var(--gold) 0%, var(--gold2) 30%, #fff3d1 45%, var(--gold2) 60%, var(--gold) 100%); background-size:250% 100%; background-position:0 0; -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lede { font-size:22px; line-height:1.45; color:#d9d1c0; margin:0 0 34px; max-width:31ch; }
+
+  .cap { display:block; font:400 11px Jost, sans-serif; letter-spacing:.22em; text-transform:uppercase; color:var(--muted); margin:0 0 6px; padding:0; }
+  .namebox { position:relative; }
+  .name { width:100%; background:transparent; border:0; border-bottom:1px solid #4a443a; color:var(--cream); font:400 34px "Cormorant Garamond", serif; padding:4px 0 10px; outline:none; caret-color:var(--gold); }
+  .name::placeholder { color:#5f594e; }
+  .namebox::after { content:""; position:absolute; left:0; bottom:0; height:2px; width:100%; background:var(--gold); transform:scaleX(0); transform-origin:left; transition:transform .5s cubic-bezier(.2,.7,.2,1); }
+  .namebox:focus-within::after { transform:scaleX(1); }
+  .trades { display:flex; flex-wrap:wrap; gap:8px; margin:26px 0 34px; padding:0; border:0; }
+  .trades legend { margin-bottom:10px; }
+  .trades label { position:relative; }
+  .trades input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+  .trades span { display:inline-flex; align-items:center; padding:10px 15px; min-height:44px; border:1px solid #3a352d; font:400 14px Jost, sans-serif; color:#d3ccbc; transition:border-color .2s, color .2s, background .2s; }
+  .trades label:hover span { border-color:#6d6250; }
+  .trades input:checked + span { border-color:var(--gold); color:var(--ink); background:var(--gold); }
+  .trades input:focus-visible + span { outline:2px solid var(--gold2); outline-offset:3px; }
+
+  .cta { position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:14px; background:var(--gold); color:var(--ink); font:500 13px Jost, sans-serif; letter-spacing:.2em; text-transform:uppercase; padding:19px 28px; border:0; cursor:pointer; }
+  .cta::after { content:""; position:absolute; inset:0; background:linear-gradient(110deg, transparent 30%, rgba(255,255,255,.55) 50%, transparent 70%); transform:translateX(-120%); transition:transform .8s ease; }
+  .cta:hover::after { transform:translateX(120%); }
+  .cta svg { transition:transform .3s; }
+  .cta:hover svg { transform:translateX(4px); }
+  .cta:focus-visible { outline:2px solid var(--gold2); outline-offset:4px; }
+  .fine { font:300 14px Jost, sans-serif; color:var(--muted); margin:16px 0 0; }
+
+  /* ---------- Stage ---------- */
+  .stage { position:relative; perspective:1600px; padding-bottom:20px; }
+  .controls { display:flex; justify-content:space-between; align-items:end; margin:0 0 14px; gap:16px; }
+  .looks { display:flex; gap:22px; font:400 11px Jost, sans-serif; letter-spacing:.2em; text-transform:uppercase; }
+  .looks button { background:none; border:0; color:var(--muted); font:inherit; letter-spacing:inherit; text-transform:inherit; padding:8px 0; min-height:44px; cursor:pointer; position:relative; }
+  .looks button::after { content:""; position:absolute; left:0; right:0; bottom:6px; height:1px; background:var(--gold); transform:scaleX(0); transition:transform .35s; }
+  .looks button[aria-pressed="true"] { color:var(--gold); }
+  .looks button[aria-pressed="true"]::after { transform:scaleX(1); }
+  .looks button:focus-visible { outline:2px solid var(--gold2); outline-offset:2px; }
+  .fontnote { font:300 12px Jost, sans-serif; color:var(--muted); text-align:right; margin:0 0 10px; }
+  .fontnote b { font-weight:400; color:#d3ccbc; }
+
+  .tilt { position:relative; transform-style:preserve-3d; transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)); transition:transform .5s cubic-bezier(.2,.7,.2,1); }
+  .frame { position:relative; background:#fff; border-radius:10px; overflow:hidden; box-shadow:0 50px 120px -20px rgba(0,0,0,.8), 0 0 0 1px rgba(201,164,92,.25); }
+  .chrome { display:flex; align-items:center; gap:7px; padding:10px 14px; background:#f1eee8; border-bottom:1px solid #e2ddd3; }
+  .chrome i { width:10px; height:10px; border-radius:50%; background:#d6d0c5; display:block; }
+  .chrome .url { margin-left:14px; flex:1; max-width:340px; background:#fff; border-radius:6px; font:400 11px "Hanken Grotesk", sans-serif; color:#6b665c; padding:5px 12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .vp { position:relative; overflow:hidden; }
+  .vp > .s { position:absolute; top:0; left:0; transform-origin:0 0; }
+
+  .phone { position:absolute; right:-28px; bottom:-34px; width:180px; border-radius:30px; padding:8px; background:#111; box-shadow:0 40px 80px -10px rgba(0,0,0,.85), 0 0 0 1px #3a342a; transform:translateZ(80px); }
+  .phone .vp { border-radius:23px; }
+  .tilt.left .phone { right:auto; left:-28px; }
+  .phone::before { content:""; position:absolute; z-index:2; top:15px; left:50%; width:50px; height:13px; margin-left:-25px; background:#111; border-radius:10px; }
+
+  .scan { position:absolute; left:0; right:0; top:0; height:140px; z-index:5; pointer-events:none; opacity:0; background:linear-gradient(180deg, rgba(201,164,92,0) 0%, rgba(201,164,92,.14) 70%, rgba(233,207,142,.85) 98.5%, #fff 100%); }
+  .scan.go { animation:scan 1s cubic-bezier(.5,0,.3,1); }
+  @keyframes scan { 0% { opacity:1; transform:translateY(-140px); } 85% { opacity:1; } 100% { opacity:0; transform:translateY(var(--h,700px)); } }
+  .note { font:300 13px Jost, sans-serif; color:var(--muted); margin:50px 0 0; max-width:50ch; }
+
+  .pause { position:absolute; left:clamp(20px,5vw,64px); bottom:22px; z-index:3; display:flex; align-items:center; gap:8px; background:none; border:1px solid #3a352d; color:var(--muted); font:400 11px Jost, sans-serif; letter-spacing:.18em; text-transform:uppercase; padding:10px 14px; min-height:44px; cursor:pointer; }
+  .pause:hover { color:var(--gold); border-color:var(--gold); }
+  .pause:focus-visible { outline:2px solid var(--gold2); outline-offset:3px; }
+
+  /* Price strip */
+  .prices { max-width:1380px; margin:0 auto; padding:56px clamp(20px,5vw,64px) 70px; display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid var(--line); }
+  .prices div { padding:8px 28px; border-left:1px solid var(--line); }
+  .prices div:first-child { border-left:0; padding-left:0; }
+  .prices h2 { margin:0; font:500 13px Jost, sans-serif; letter-spacing:.24em; text-transform:uppercase; color:var(--gold); }
+  .prices p.p { margin:6px 0 4px; font-size:46px; line-height:1; }
+  .prices p.d { margin:0; font:300 15px Jost, sans-serif; color:#bdb5a5; }
+  .about { max-width:1380px; margin:0 auto 60px; padding:22px clamp(20px,5vw,64px) 0; font:300 14px Jost, sans-serif; color:var(--muted); border-top:1px solid var(--line); }
+
+  /* One entrance moment on load */
+  @media (prefers-reduced-motion: no-preference) {
+    .intro h1 .w { opacity:0; transform:translateY(.5em) rotate(2deg); animation:rise .9s cubic-bezier(.2,.7,.2,1) forwards; animation-delay:calc(var(--i) * 70ms + 150ms); }
+    .intro h1 em.w { animation:rise .9s cubic-bezier(.2,.7,.2,1) forwards, sheen 2.6s ease-in-out forwards; animation-delay:calc(var(--i) * 70ms + 150ms), 1.3s; }
+    .intro .lede, .intro form { opacity:0; animation:fade 1s .75s ease forwards; }
+    .intro .stage { opacity:0; transform:translateY(30px); animation:up 1.2s .45s cubic-bezier(.2,.7,.2,1) forwards; }
+  }
+  @keyframes rise { to { opacity:1; transform:none; } }
+  @keyframes sheen { 0% { background-position:0 0; } 100% { background-position:100% 0; } }
+  @keyframes fade { to { opacity:1; } }
+  @keyframes up { to { opacity:1; transform:none; } }
+
+  /* =========================================================
+     The previewed client site (.s), designed at real size and scaled down.
+     ========================================================= */
+  .s { --a:#1f4e79; --sink:#16181b; --paper:#fbfaf7; --soft:#eef2f6; --hf:"Young Serif", Georgia, serif; --bf:"Hanken Grotesk", sans-serif;
+       width:1040px; height:680px; background:var(--paper); color:var(--sink); font:400 16px/1.55 var(--bf); overflow:hidden; position:relative; }
+  .s.m { width:390px; height:800px; }
+  .s * { box-sizing:border-box; }
+  .s h1 { font-family:var(--hf); font-weight:400; margin:0; }
+  .s p { margin:0; }
+  .s .nav { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:22px 48px; }
+  .s .brand { font:400 22px var(--hf); letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:420px; }
+  .s .links { display:flex; gap:28px; font-size:14px; color:color-mix(in srgb, var(--sink) 70%, transparent); }
+  .s .call { background:var(--a); color:#fff; padding:11px 18px; border-radius:999px; font-size:14px; font-weight:500; white-space:nowrap; }
+  .s .hero { display:grid; grid-template-columns:1.05fr 1fr; gap:44px; padding:26px 48px 40px; align-items:center; }
+  .s .eyebrow { display:flex; align-items:center; gap:10px; font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--a); margin-bottom:18px; }
+  .s h1 { font-size:58px; line-height:1.02; letter-spacing:-.02em; margin-bottom:18px; }
+  .s .sub { font-size:17px; color:color-mix(in srgb, var(--sink) 72%, transparent); max-width:38ch; margin-bottom:26px; }
+  .s .btns { display:flex; gap:12px; align-items:center; margin-bottom:22px; }
+  .s .b1 { background:var(--a); color:#fff; padding:15px 24px; border-radius:999px; font-weight:600; font-size:15px; }
+  .s .b2 { padding:6px 2px; font-weight:600; font-size:15px; border-bottom:2px solid var(--a); }
+  .s .chip { display:inline-block; border:1.5px dashed color-mix(in srgb, var(--a) 55%, transparent); color:color-mix(in srgb, var(--sink) 75%, transparent); background:color-mix(in srgb, var(--a) 6%, transparent); padding:2px 9px; border-radius:6px; font-size:13px; font-weight:500; letter-spacing:0; text-transform:none; }
+  .s .trust { font-size:14px; color:color-mix(in srgb, var(--sink) 65%, transparent); display:flex; gap:8px; align-items:center; }
+  .s .photo { position:relative; height:420px; border-radius:18px; overflow:hidden;
+      background:
+        radial-gradient(120% 80% at 20% 10%, color-mix(in srgb, var(--a) 30%, #fff) 0%, transparent 60%),
+        radial-gradient(90% 90% at 90% 100%, color-mix(in srgb, var(--a) 70%, #000) 0%, transparent 70%),
+        linear-gradient(160deg, color-mix(in srgb, var(--a) 45%, #fff), color-mix(in srgb, var(--a) 85%, #000)); }
+  .s .photo::before { content:""; position:absolute; inset:0; opacity:.35; mix-blend-mode:overlay; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .s .photo span { position:absolute; left:16px; bottom:16px; background:rgba(255,255,255,.92); color:#222; font-size:12px; font-weight:500; padding:7px 12px; border-radius:999px; }
+  .s .svcs { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; padding:0 48px 30px; }
+  .s .svc { padding:20px 0 0; border-top:1.5px solid color-mix(in srgb, var(--sink) 15%, transparent); }
+  .s .svc i { font-style:normal; display:block; font:400 14px var(--hf); color:var(--a); margin-bottom:8px; }
+  .s .svc b { display:block; font-weight:600; font-size:16px; margin-bottom:4px; }
+  .s .svc small { font-size:14px; color:color-mix(in srgb, var(--sink) 62%, transparent); }
+  .s .band { margin:0 48px; padding:16px 22px; border-radius:14px; background:var(--soft); display:flex; align-items:center; gap:12px; font-size:14px; }
+  .s .stars { color:var(--a); letter-spacing:2px; }
+  .s .badge { display:none; }
+
+  /* Look 1 · Editorial: Young Serif + Hanken Grotesk, arched photo */
+  .s.l1 .photo { border-radius:999px 999px 18px 18px; height:440px; }
+
+  /* Look 2 · Bold: Bricolage Grotesque, colour-block hero, tilted photo */
+  .s.l2 { --hf:"Bricolage Grotesque", sans-serif; }
+  .s.l2 .nav, .s.l2 .hero { background:var(--a); color:#fff; }
+  .s.l2 .brand { font-weight:800; letter-spacing:-.03em; }
+  .s.l2 .links { color:rgba(255,255,255,.8); }
+  .s.l2 .call { background:#fff; color:var(--a); }
+  .s.l2 h1 { font-weight:800; font-size:74px; line-height:.92; letter-spacing:-.045em; }
+  .s.l2 .eyebrow, .s.l2 .sub, .s.l2 .trust { color:rgba(255,255,255,.85); }
+  .s.l2 .b1 { background:#fff; color:var(--a); border-radius:8px; }
+  .s.l2 .b2 { border-color:#fff; }
+  .s.l2 .chip { color:#fff; border-color:rgba(255,255,255,.6); background:rgba(255,255,255,.08); }
+  .s.l2 .hero { padding-bottom:56px; }
+  .s.l2 .photo { transform:rotate(2.5deg); border:8px solid #fff; border-radius:10px; box-shadow:0 30px 60px -20px rgba(0,0,0,.5); height:380px; }
+  .s.l2 .svcs { padding-top:34px; gap:14px; }
+  .s.l2 .svc { border:0; background:var(--soft); border-radius:14px; padding:18px; }
+  .s.l2 .svc i { font:800 34px var(--hf); letter-spacing:-.04em; line-height:1; margin-bottom:10px; }
+
+  /* Look 3 · Warm: DM Serif Display, full-bleed photo, spinning badge */
+  .s.l3 { --hf:"DM Serif Display", Georgia, serif; }
+  .s.l3 .hero { grid-template-columns:1fr 1fr; padding:0; gap:0; background:var(--soft); align-items:stretch; }
+  .s.l3 .hero .copy { padding:46px 48px 40px 70px; align-self:center; }
+  .s.l3 .photo { order:-1; height:460px; border-radius:0 0 140px 0; }
+  .s.l3 h1 { font-size:62px; line-height:1; letter-spacing:-.01em; }
+  .s.l3 h1 em { color:var(--a); }
+  .s.l3 .b1 { border-radius:4px; }
+  .s.l3 .badge { display:grid; place-items:center; position:absolute; left:calc(50% - 65px); top:330px; width:130px; height:130px; border-radius:50%; background:var(--a); color:#fff; z-index:2; box-shadow:0 0 0 8px var(--paper); }
+  .s.l3 .badge svg { position:absolute; inset:0; animation:spin 18s linear infinite; }
+  .s.l3 .badge b { font:400 30px var(--hf); }
+  .s.l3 .svcs { padding-top:34px; }
+  .s.l3 .svc { border-top:3px solid var(--a); }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* Phone layout */
+  .s.m .nav { padding:16px 20px; }
+  .s.m .links { display:none; }
+  .s.m .brand { font-size:18px; max-width:230px; }
+  .s.m .call { padding:9px 14px; font-size:13px; }
+  .s.m .hero { grid-template-columns:1fr; gap:22px; padding:16px 20px 30px; }
+  .s.m h1 { font-size:40px; }
+  .s.m.l2 h1 { font-size:46px; }
+  .s.m .sub { font-size:15px; }
+  .s.m .photo { height:220px; }
+  .s.m.l2 .photo { transform:rotate(1.5deg); border-width:6px; }
+  .s.m.l3 .hero { padding:0; gap:0; }
+  .s.m.l3 .hero .copy { padding:24px 20px; }
+  .s.m.l3 .photo { border-radius:0 0 80px 0; }
+  .s.m .badge { display:none; }
+  .s.m .svcs { grid-template-columns:1fr 1fr; padding:0 20px 24px; }
+  .s.m.l2 .svcs, .s.m.l3 .svcs { padding-top:24px; }
+  .s.m .band { margin:0 20px; }
+
+  /* Rebuild: sections drawn in one after another */
+  @media (prefers-reduced-motion: no-preference) {
+    .s .rv { transition:opacity .55s ease, transform .7s cubic-bezier(.2,.7,.2,1), clip-path .9s cubic-bezier(.6,0,.2,1); transition-delay:calc(var(--i) * 85ms); }
+    .s .photo.rv { clip-path:inset(0 0 0 0); }
+    .building .s .rv { opacity:0; transform:translateY(18px); transition:none; }
+    .building .s .photo.rv { opacity:1; transform:none; clip-path:inset(0 0 100% 0); }
+    .building .s.l2 .photo.rv { transform:rotate(2.5deg); }
+  }
+  @media (prefers-reduced-motion: reduce) { .s.l3 .badge svg { animation:none; } }
+  .paused .s.l3 .badge svg { animation-play-state:paused; }
+
+  @media (max-width: 980px) {
+    .wrap { grid-template-columns:1fr; padding-bottom:110px; }
+    .bar nav a:not(.start) { display:none; }
+    .phone { width:120px; right:-6px; bottom:-26px; border-radius:20px; padding:5px; }
+    .phone .vp { border-radius:16px; }
+    .tilt.left .phone { left:-6px; }
+    .phone::before { top:10px; width:34px; height:9px; margin-left:-17px; }
+    .fontnote { display:none; }
+    .prices { grid-template-columns:1fr; }
+    .prices div { border-left:0; padding:14px 0; border-top:1px solid var(--line); }
+    .prices div:first-child { border-top:0; }
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="logo" href="#">LIVEARTE</a>
+  <nav aria-label="Main"><a href="#prices">Prices</a><a href="#">How it works</a><a href="#">Contact</a><a class="start" href="#start">Get started</a></nav>
+</header>
+
+<main class="hero intro" id="hero">
+  <canvas id="dust" aria-hidden="true"></canvas>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <div class="wrap">
+    <div>
+      <p class="kicker">Websites for local businesses</p>
+      <h1 id="h1">See your new website <em>before</em> you spend a&nbsp;penny.</h1>
+      <p class="lede">Type your business name and watch it take shape. Then we design the real one around your own photos, prices and reviews.</p>
+
+      <form id="start" action="#" novalidate>
+        <div class="namebox">
+          <label class="cap" for="biz">Your business name</label>
+          <input class="name" id="biz" name="business" autocomplete="organization" placeholder="Harbour Plumbing" maxlength="40">
+        </div>
+        <fieldset class="trades" id="trades"><legend class="cap">What you do</legend></fieldset>
+        <button class="cta" type="submit" id="go">Start designing my website
+          <svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><path d="M0 6h16M11 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        </button>
+        <p class="fine" id="fine">Fixed prices from £395. You see your quote before you pay anything.</p>
+      </form>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="controls">
+        <div class="looks" role="group" aria-label="Choose a look">
+          <button type="button" data-look="l1" aria-pressed="true">Editorial</button>
+          <button type="button" data-look="l2" aria-pressed="false">Bold</button>
+          <button type="button" data-look="l3" aria-pressed="false">Warm</button>
+        </div>
+        <p class="fontnote" id="fontnote"></p>
+      </div>
+      <div class="tilt" id="tilt">
+        <div class="frame">
+          <div class="chrome"><i></i><i></i><i></i><span class="url" id="url">harbourplumbing.co.uk</span></div>
+          <div class="vp" id="vpD" aria-hidden="true"></div>
+          <div class="scan" id="scan"></div>
+        </div>
+        <div class="phone" aria-hidden="true"><div class="vp" id="vpM"></div></div>
+      </div>
+      <p class="note">A first sketch to show the idea. Your finished site is designed to order, and the dashed boxes are filled with your real details, never made up.</p>
+    </div>
+  </div>
+
+  <button class="pause" id="pause" type="button" aria-pressed="false">
+    <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 0h3v12H1zM6 0h3v12H6z" fill="currentColor"/></svg>
+    <span>Pause motion</span>
+  </button>
+</main>
+
+<section class="prices" id="prices" aria-label="Prices">
+  <div><h2>Sketch</h2><p class="p">£395</p><p class="d">One focused landing page. Live in about two weeks.</p></div>
+  <div><h2>Portrait</h2><p class="p">£950</p><p class="d">Up to six pages, two rounds of changes.</p></div>
+  <div><h2>Masterpiece</h2><p class="p">£1,850</p><p class="d">Up to fifteen pages, four rounds of changes.</p></div>
+</section>
+<p class="about">Mockup v2 for review. In the real page the prices come live from the price book, and "Start designing" opens a short form (your name, email, package), then emails a private link to your quote.</p>
+
+<script>
+const TRADES = {
+  plumber:     { label:"Plumber",     a:"#1d4f86", soft:"#e9f0f8", paper:"#fbfaf7", eyebrow:"Plumbing & heating",
+                 h:["Plumbing done right,", "first time."], s:"Boilers, leaks, bathrooms and servicing. A clear price before we start, and we tidy up after.",
+                 cta:"Get a quote", cta2:"See our work", trust:["Gas Safe reg.","your number"], photo:"Your photo · a finished bathroom", badge:"✓",
+                 svcs:[["Boiler servicing","Annual safety checks"],["Leaks & repairs","Quick call-outs"],["Bathrooms","Design and fitting"],["Heating","Radiators and controls"]] },
+  electrician: { label:"Electrician", a:"#1f2f3d", soft:"#eef1f3", paper:"#fafaf9", eyebrow:"Electrical contractors",
+                 h:["Safe, certified", "electrical work."], s:"Rewires, consumer units, EV chargers and testing for homes and landlords.",
+                 cta:"Book a visit", cta2:"Our services", trust:["NICEIC reg.","your number"], photo:"Your photo · a finished install", badge:"⚡",
+                 svcs:[["Rewires","Full and partial"],["EV chargers","Home charge points"],["Testing","EICR certificates"],["Lighting","Inside and out"]] },
+  builder:     { label:"Builder",     a:"#7a4325", soft:"#f6eee7", paper:"#fcfaf7", eyebrow:"Extensions & renovations",
+                 h:["Built properly,", "start to finish."], s:"Extensions, loft conversions and renovations, run by one team from the first drawing to the last coat of paint.",
+                 cta:"Talk about your project", cta2:"Past projects", trust:["FMB member","your number"], photo:"Your photo · a finished extension", badge:"⌂",
+                 svcs:[["Extensions","Single and double storey"],["Lofts","More room, same footprint"],["Kitchens","Design to fit-out"],["Renovations","Whole-home projects"]] },
+  cafe:        { label:"Café",        a:"#2d5b4d", soft:"#edf3ef", paper:"#fbf8f2", eyebrow:"Coffee, breakfast & lunch",
+                 h:["Good coffee,", "made slowly."], s:"Breakfast, lunch and cakes baked every morning. Pull up a chair, dogs welcome.",
+                 cta:"See the menu", cta2:"Find us", trust:["Food hygiene","your rating"], photo:"Your photo · your counter or food", badge:"☕",
+                 svcs:[["Breakfast","Until late morning"],["Lunch","Seasonal specials"],["Cakes","Baked each morning"],["Takeaway","Coffee to go"]] },
+  salon:       { label:"Salon",       a:"#7b3553", soft:"#f7ecf1", paper:"#fdf9fa", eyebrow:"Hair & colour studio",
+                 h:["Hair that feels", "like you."], s:"Cuts, colour and styling by a team who listen first and pick up the scissors second.",
+                 cta:"Book online", cta2:"Meet the team", trust:["Rated on Google","your reviews"], photo:"Your photo · the salon", badge:"✂",
+                 svcs:[["Cut & finish","Every length"],["Colour","Balayage to full"],["Bridal","Trials and the day"],["Treatments","Gloss and repair"]] },
+  florist:     { label:"Florist",     a:"#4f5d2f", soft:"#f0f2e7", paper:"#fbfaf5", eyebrow:"Florist & flower studio",
+                 h:["Flowers for every", "kind of day."], s:"Hand-tied bouquets, weddings and sympathy flowers, arranged by hand and delivered locally.",
+                 cta:"Order flowers", cta2:"Weddings", trust:["Delivering to","your area"], photo:"Your photo · your arrangements", badge:"❀",
+                 svcs:[["Bouquets","Hand-tied to order"],["Weddings","Consultations"],["Sympathy","Tributes and wreaths"],["Subscriptions","Fresh every week"]] },
+};
+const FONTS = { l1:["Young Serif","Hanken Grotesk"], l2:["Bricolage Grotesque","Hanken Grotesk"], l3:["DM Serif Display","Hanken Grotesk"] };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let paused = false;
+
+// Split the headline into words for the one-off entrance.
+(() => { let i = 0; const h = $("h1");
+  for (const c of [...h.childNodes]) {
+    if (c.nodeType === 3) { const f = document.createDocumentFragment(); c.textContent.split(/(\s+)/).forEach((t) => { if (!t.trim()) { f.append(t); return; } const s = document.createElement("span"); s.className = "w"; s.style.setProperty("--i", i++); s.textContent = t; f.append(s); }); c.replaceWith(f); }
+    else if (c.nodeName === "EM") { c.classList.add("w"); c.style.setProperty("--i", i++); }
+  } })();
+
+// Trade picker
+const fs = $("trades");
+for (const [k, t] of Object.entries(TRADES)) {
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="radio" name="trade" value="${k}" ${k === "plumber" ? "checked" : ""}><span>${t.label}</span>`;
+  fs.appendChild(l);
+}
+
+let look = "l1";
+const slug = (s) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "").slice(0, 28) || "yourbusiness";
+const trade = () => TRADES[document.querySelector('input[name="trade"]:checked').value];
+const nameVal = () => $("biz").value.trim() || "Your business";
+
+function siteHTML(t, name, mobile) {
+  const h = look === "l3" ? `${esc(t.h[0])} <em>${esc(t.h[1])}</em>` : `${esc(t.h[0])}<br>${esc(t.h[1])}`;
+  const ring = `<svg viewBox="0 0 130 130"><defs><path id="c${mobile ? "m" : "d"}" d="M65,65 m-48,0 a48,48 0 1,1 96,0 a48,48 0 1,1 -96,0"/></defs><text font-size="10.5" letter-spacing="2.6" fill="#fff" font-family="Hanken Grotesk"><textPath href="#c${mobile ? "m" : "d"}">${esc(t.cta.toUpperCase())} · ${esc(t.label.toUpperCase())} · ${esc(t.cta.toUpperCase())} · </textPath></text></svg>`;
+  return `<div class="s ${look}${mobile ? " m" : ""}" style="--a:${t.a};--soft:${t.soft};--paper:${t.paper}">
+    <div class="nav rv" style="--i:0"><span class="brand" data-name>${esc(name)}</span><span class="links"><span>Services</span><span>Our work</span><span>Reviews</span><span>Contact</span></span><span class="call">${mobile ? "Call" : "Call us"}</span></div>
+    <div class="hero">
+      <div class="copy">
+        <p class="eyebrow rv" style="--i:1">${esc(t.eyebrow)} · <span class="chip">your town</span></p>
+        <h1 class="rv" style="--i:2">${h}</h1>
+        <p class="sub rv" style="--i:3">${esc(t.s)}</p>
+        <div class="btns rv" style="--i:4"><span class="b1">${esc(t.cta)}</span><span class="b2">${esc(t.cta2)}</span></div>
+        <p class="trust rv" style="--i:5">${esc(t.trust[0])} <span class="chip">${esc(t.trust[1])}</span></p>
+      </div>
+      <div class="photo rv" style="--i:2"><span>${esc(t.photo)}</span></div>
+    </div>
+    <div class="badge rv" style="--i:6">${ring}<b>${t.badge}</b></div>
+    <div class="svcs">${t.svcs.map(([a, b], i) => `<div class="svc rv" style="--i:${6 + i}"><i>0${i + 1}</i><b>${esc(a)}</b><small>${esc(b)}</small></div>`).join("")}</div>
+    <div class="band rv" style="--i:10"><span class="stars">★★★★★</span> Your Google reviews, word for word <span class="chip">your real reviews</span></div>
+  </div>`;
+}
+
+function fit() {
+  for (const [id, w, h] of [["vpD", 1040, 680], ["vpM", 390, 800]]) {
+    const vp = $(id), s = vp.firstElementChild; if (!s) continue;
+    const k = vp.clientWidth / w; s.style.transform = `scale(${k})`; vp.style.height = `${h * k}px`;
+  }
+  $("scan").style.setProperty("--h", `${$("vpD").clientHeight + 180}px`);
+}
+
+function build(animate) {
+  const t = trade(), name = nameVal(), st = $("stage");
+  const anim = animate && !paused && !reduce;
+  if (anim) st.classList.add("building");
+  $("vpD").innerHTML = siteHTML(t, name, false);
+  $("vpM").innerHTML = siteHTML(t, name, true);
+  $("url").textContent = `${slug(name)}.co.uk`;
+  $("tilt").classList.toggle("left", look === "l3");
+  $("fontnote").innerHTML = `Set in <b>${FONTS[look][0]}</b> and <b>${FONTS[look][1]}</b>`;
+  fit();
+  if (anim) {
+    const sc = $("scan"); sc.classList.remove("go"); void sc.offsetWidth; sc.classList.add("go");
+    void st.offsetWidth; requestAnimationFrame(() => st.classList.remove("building"));
+  }
+}
+function rename() {
+  const name = nameVal();
+  document.querySelectorAll("[data-name]").forEach((e) => (e.textContent = name));
+  $("url").textContent = `${slug(name)}.co.uk`;
+}
+function setLook(l) {
+  look = l;
+  document.querySelectorAll(".looks button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.look === l)));
+}
+
+// ---------- Self-playing demo until the visitor takes over ----------
+const DEMO = [["Harbour Plumbing","plumber","l1"],["Sandbanks Coffee House","cafe","l3"],["Volt & Co Electrical","electrician","l2"],["Bloom & Stem","florist","l1"],["Oakridge Builders","builder","l2"],["The Cutting Room","salon","l3"]];
+let demoOn = !reduce, demoIx = 0, demoTimer = null;
+function stopDemo() { if (!demoOn) return; demoOn = false; clearTimeout(demoTimer); }
+function typeName(text, done) {
+  const b = $("biz"); let i = 0; b.value = "";
+  const step = () => { if (!demoOn || paused) return; b.value = text.slice(0, ++i); rename(); if (i < text.length) demoTimer = setTimeout(step, 55 + Math.random() * 50); else done(); };
+  step();
+}
+function demoNext() {
+  if (!demoOn || paused) return;
+  const [n, tr, l] = DEMO[demoIx++ % DEMO.length];
+  document.querySelector(`input[value="${tr}"]`).checked = true;
+  $("biz").value = ""; setLook(l); build(true);
+  demoTimer = setTimeout(() => typeName(n, () => { demoTimer = setTimeout(demoNext, 2600); }), 700);
+}
+
+$("biz").addEventListener("focus", () => { if (demoOn) { stopDemo(); $("biz").value = ""; rename(); } });
+$("biz").addEventListener("input", () => { stopDemo(); rename(); });
+fs.addEventListener("change", () => { stopDemo(); build(true); });
+document.querySelectorAll(".looks button").forEach((b) => b.addEventListener("click", () => { stopDemo(); setLook(b.dataset.look); build(true); }));
+$("start").addEventListener("submit", (e) => {
+  e.preventDefault(); stopDemo();
+  const v = document.querySelector('input[name="trade"]:checked').value;
+  $("fine").textContent = `In the real page this opens /start?business=${encodeURIComponent(nameVal())}&trade=${v}&look=${look}: a short form for your name, email and package.`;
+});
+addEventListener("resize", fit);
+
+// ---------- Tilt and glow follow the pointer ----------
+const hero = $("hero"), tilt = $("tilt");
+const rest = () => { tilt.style.setProperty("--ry", paused || reduce ? "0deg" : "-4deg"); tilt.style.setProperty("--rx", paused || reduce ? "0deg" : "2deg"); };
+hero.addEventListener("pointermove", (e) => {
+  if (paused || reduce || e.pointerType !== "mouse") return;
+  const r = hero.getBoundingClientRect();
+  hero.style.setProperty("--gx", `${((e.clientX - r.left) / r.width) * 100}%`); hero.style.setProperty("--gy", `${((e.clientY - r.top) / r.height) * 100}%`);
+  const s = $("stage").getBoundingClientRect();
+  const sx = (e.clientX - (s.left + s.width / 2)) / s.width, sy = (e.clientY - (s.top + s.height / 2)) / s.height;
+  tilt.style.setProperty("--ry", `${Math.max(-8, Math.min(8, sx * 8)).toFixed(2)}deg`); tilt.style.setProperty("--rx", `${Math.max(-6, Math.min(6, -sy * 6)).toFixed(2)}deg`);
+});
+hero.addEventListener("pointerleave", rest);
+
+// ---------- Gold dust ----------
+const cv = $("dust"), cx = cv.getContext("2d");
+let W = 0, H = 0, motes = [], mouse = { x: -999, y: -999 }, raf = 0;
+function sizeDust() {
+  const dpr = Math.min(devicePixelRatio || 1, 2); W = hero.clientWidth; H = hero.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const n = Math.round(Math.min(120, (W * H) / 10000));
+  motes = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.4 + .3, vy: -(Math.random() * .25 + .05), vx: (Math.random() - .5) * .12, p: Math.random() * 6.28, z: Math.random() }));
+  drawDust(performance.now(), true);
+}
+function drawDust(t, once) {
+  cx.clearRect(0, 0, W, H);
+  for (const m of motes) {
+    if (!once) {
+      const dx = m.x - mouse.x, dy = m.y - mouse.y, d2 = dx * dx + dy * dy;
+      if (d2 < 16000) { const d = Math.sqrt(d2) + .01, f = (1 - d2 / 16000) * 1.6; m.x += (dx / d) * f; m.y += (dy / d) * f; }
+      m.x += m.vx * (1 + m.z); m.y += m.vy * (1 + m.z);
+      if (m.y < -10) { m.y = H + 10; m.x = Math.random() * W; } if (m.x < -10) m.x = W + 10; if (m.x > W + 10) m.x = -10;
+    }
+    const a = (.35 + .65 * (.5 + .5 * Math.sin(t / 900 + m.p))) * (.3 + m.z * .7);
+    cx.beginPath(); cx.arc(m.x, m.y, m.r * (1 + m.z), 0, 6.283);
+    cx.fillStyle = `rgba(233,207,142,${(a * .85).toFixed(3)})`; cx.shadowColor = "rgba(233,207,142,.9)"; cx.shadowBlur = m.z > .75 ? 10 : 0; cx.fill();
+  }
+  if (!once && !paused && !reduce && !document.hidden) raf = requestAnimationFrame((tt) => drawDust(tt));
+}
+hero.addEventListener("pointermove", (e) => { const r = hero.getBoundingClientRect(); mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; });
+hero.addEventListener("pointerleave", () => (mouse = { x: -999, y: -999 }));
+addEventListener("resize", sizeDust);
+document.addEventListener("visibilitychange", () => { cancelAnimationFrame(raf); if (!document.hidden && !paused && !reduce) raf = requestAnimationFrame((t) => drawDust(t)); });
+
+// ---------- Pause control ----------
+function setPaused(p) {
+  paused = p; document.body.classList.toggle("paused", p);
+  $("pause").setAttribute("aria-pressed", String(p));
+  $("pause").querySelector("span").textContent = p ? "Play motion" : "Pause motion";
+  cancelAnimationFrame(raf); clearTimeout(demoTimer); rest();
+  if (!p && !reduce) { raf = requestAnimationFrame((t) => drawDust(t)); if (demoOn) demoTimer = setTimeout(demoNext, 600); }
+}
+$("pause").addEventListener("click", () => setPaused(!paused));
+if (reduce) $("pause").hidden = true;
+
+// Start
+build(false);
+sizeDust();
+rest();
+if (!reduce) { raf = requestAnimationFrame((t) => drawDust(t)); demoTimer = setTimeout(demoNext, 1600); }
+document.fonts && document.fonts.ready.then(fit);
+</script>
+</body>
+</html>

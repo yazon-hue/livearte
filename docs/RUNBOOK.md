@@ -345,3 +345,42 @@ Each reminder is sent once per wait. A change to a live site under the care plan
 - Phase 9 and the chaos tests run locally with stand-ins for the outside services. The 48-hour test run on Railway (`docs/GO-LIVE.md`) is the first time they all meet the real ones.
 - If a worker dies during a build, the abandoned Managed Agents session keeps running until it reaches its own limit, and is paid for. The Builder's per-session spending cap still applies.
 - Projects waiting on details for more than 60 days aren't closed automatically: you're told on day 21 and decide.
+
+## 16. Our website and self-serve sign-up
+
+The api serves Livearte's own site as well as the portal:
+
+| Address | What it is |
+|---|---|
+| `/` | The landing page. Visitors type their business name and pick a trade, and a live preview draws a first sketch in three looks (Editorial, Bold, Warm) on a desktop and a phone. The packages and prices come straight from the price book, so they're always the ones quoted. |
+| `/start` | The start form: business, trade, name, email, package (or "not sure yet") and an optional message, with Cloudflare Turnstile. |
+| `/terms`, `/privacy` | The current terms of business and privacy notice. |
+
+**What happens when someone starts** (`startFromWebsite`, actor `customer:website`):
+
+- **Sketch or Portrait:** a new account (source `website`) and its quote go through the normal pipeline. The quote email goes out at once, and your phone gets a Telegram alert.
+- **Masterpiece:** the quote waits in the Approval Centre as usual. The customer gets a holding email saying you'll reply within one working day.
+- **Not sure yet:** no quote. The customer gets the same holding email; your alert includes their email and message so you can reply yourself.
+- **An email we already deal with:** nothing new is created. They're sent a fresh portal link to what they already have, at most once a day.
+
+The thank-you page is the same in every case, so it never reveals whether an email is already a customer.
+
+**Safety nets:**
+- Turnstile on every sign-up. A failed or unreachable check refuses it.
+- A hidden field that only bots fill. They get the normal page and nothing is saved.
+- Five sign-ups per connection per hour.
+- At most 30 new businesses a day. After that the form asks people to email you, and you get one alert.
+- Sign-ups never join an existing business's records. Every email a sign-up can trigger tells a reader who never asked that they can ignore it: nothing happens unless the quote is accepted, and it closes by itself after 30 days (one reminder goes on day 7). If someone writes to ask you to remove them, that's a deletion request under UK GDPR: answer it within a month. Sent quotes can't be deleted (the database freezes them), so record the request and handle it by hand. The system doesn't read replies yet (§15).
+- Website accounts have no outreach channel, so outreach never contacts them.
+
+**To switch it on (one time):**
+
+| What | Where to get it | Variables | Service |
+|---|---|---|---|
+| Turnstile | Cloudflare dashboard → Turnstile → *Add widget*. Name it "Livearte start form". Add the hostnames the site is served from (the domain below, and the Railway `…up.railway.app` address while testing). Widget mode *Managed*, no pre-clearance. Copy the site key and the secret key. Free, with no paid add-ons. | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | api |
+| Domain | Buy the name you've chosen (for example livearte.co.uk) from a registrar that sells `.uk`, such as Porkbun; Cloudflare Registrar doesn't sell `.uk`. In Railway → api → Settings → Networking → *Custom domain*, add it, then create the DNS records Railway shows at the registrar. Then set `PUBLIC_URL` (api) and `PUBLIC_PORTAL_URL` (worker) to `https://<domain>`, so emails link to your own address. Update the Stripe webhook address and the Better Stack monitor to the new domain too. | `PUBLIC_URL`, `PUBLIC_PORTAL_URL` | api, worker |
+| Old site | Retire livearte.netlify.app: replace it with a page linking to the new domain, or delete it in Netlify. Its enquiry form goes to Netlify, not to this system. | — | — |
+
+**Fonts and privacy.** The site loads its fonts from Google Fonts, so visitors' browsers send Google their IP address; the privacy notice says so. To avoid that, self-host the font files under `apps/api/public/` and drop Google from the security policy.
+
+**Changing the look.** Styles and the preview script are `apps/api/public/site.css` and `site.js`. The page itself is `apps/api/src/site.ts`. The trades and wording in the preview live in `site.js`; trades on the start form come from `WEB_TRADES` in `packages/core/src/commands/inbound.ts`. The mockup that led to it is `docs/mockups/landing-hero.html`.

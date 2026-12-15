@@ -2,7 +2,7 @@ import { z } from "zod";
 import { baseEnvSchema, captureError, createLogger, initSentry, loadEnv } from "@livearte/config";
 import { createDb, pingDb, recordHeartbeat } from "@livearte/db";
 import { currentPrivacyNotice, currentTerms } from "@livearte/core";
-import { r2Store, stripeGateway, verifyStripeEvent, porkbunRegistrar, stripeSubscriptions } from "@livearte/integrations";
+import { MissingIntegrationError, r2Store, stripeGateway, verifyStripeEvent, porkbunRegistrar, stripeSubscriptions, turnstile, type HumanCheck } from "@livearte/integrations";
 import { buildServer } from "./server";
 
 const env = loadEnv(
@@ -19,6 +19,16 @@ const log = createLogger("api", env.LOG_LEVEL);
 initSentry({ dsn: env.SENTRY_DSN, service: "api", environment: env.NODE_ENV });
 
 const { db, close } = createDb(env.DATABASE_URL);
+
+// The website's start form needs Cloudflare Turnstile. Without its keys the form says sign-up
+// is off and asks people to email; it never takes sign-ups unchecked.
+let human: HumanCheck | undefined;
+try {
+  human = turnstile();
+} catch (err) {
+  if (!(err instanceof MissingIntegrationError)) throw err;
+  log.warn({ variable: err.variable }, "website start form is off: Turnstile keys not set");
+}
 const startedAt = new Date();
 const app = buildServer({
   version,
@@ -36,6 +46,7 @@ const app = buildServer({
     registrar: porkbunRegistrar(),
     contactEmail: env.PUBLIC_CONTACT_EMAIL,
   },
+  site: { human },
 });
 
 const beat = () => recordHeartbeat(db, "api", version, startedAt).catch((err) => log.warn({ err }, "heartbeat write failed"));

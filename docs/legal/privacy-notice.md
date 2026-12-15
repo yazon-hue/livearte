@@ -1,5 +1,5 @@
 ---
-version: 2026-12-14
+version: 2026-12-15
 ---
 
 # Livearte privacy notice
@@ -21,6 +21,11 @@ Livearte is the trading name of Vincent Reineke, a sole trader, of Unit Z, Castl
 - **Technical records:** our systems keep logs and an audit trail of actions, to keep them secure and working.
 
 If you give us details about other people, such as team members or reviewers, please make sure they know you're sharing them for your website.
+
+### If you start on our website
+
+- **What you type into the start form:** your business name, what your business does, your name, your email address, the package you chose and any message. We use them to send your quote and, if you go ahead, to build your website. We don't add you to a mailing list.
+- **The look you picked** in the preview, so we know what you liked.
 
 ### If we contacted you about your website
 
@@ -52,9 +57,9 @@ We use AI tools to help write and design websites, to check them, to answer help
 We use these providers to run our service. They process your data only on our instructions:
 
 - **Stripe:** card payments.
-- **Cloudflare:** storing your uploaded files, and hosting your finished website.
+- **Cloudflare:** storing your uploaded files, hosting your finished website, and checking that our start form is filled in by a person (Cloudflare Turnstile). Turnstile looks at technical details of your browser and connection; it doesn't use cookies to track you.
 - **Railway:** hosting our systems and database.
-- **Google:** our email (Gmail and Google Workspace), Google Maps listings and the PageSpeed test.
+- **Google:** our email (Gmail and Google Workspace), Google Maps listings, the PageSpeed test, and the fonts on our website (Google Fonts), which means your browser sends your IP address to Google when you visit.
 - **Stannp:** printing and posting letters to businesses we contact. Stannp receives the business name and postal address on the letter.
 - **Anthropic:** the AI service described above.
 - **Telegram:** short alerts to the owner's phone, such as "deposit received from [your business]".
@@ -82,4 +87,4 @@ If you're unhappy with how we've handled your data, please tell us first. You al
 
 ## Cookies
 
-Our customer portal doesn't use cookies. When you pay, you're taken to Stripe's checkout page, which uses its own cookies to process the payment securely.
+Our website and customer portal don't use cookies. When you pay, you're taken to Stripe's checkout page, which uses its own cookies to process the payment securely.
