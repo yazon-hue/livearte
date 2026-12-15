@@ -94,6 +94,16 @@ describe("the landing page", () => {
     const res = await app.inject({ method: "GET", url: "/terms" });
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain(currentTerms().version);
+    // The legal name lives here, where the footer of every page links.
+    expect(res.body).toContain("Vincent Reineke");
+  });
+
+  it("keeps the owner's name off the marketing pages", async () => {
+    for (const url of ["/", "/start"]) {
+      const res = await app.inject({ method: "GET", url });
+      expect(res.body).not.toMatch(/vincent|reineke/i);
+      expect(res.body).toContain('href="/terms"');
+    }
   });
 });
 
@@ -112,6 +122,7 @@ describe("the start form", () => {
     const res = await post(f);
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain("Check your inbox");
+    expect(res.body).not.toMatch(/vincent|reineke/i);
     const [acc] = (await webAccounts()).filter((a) => a.name === f.business);
     expect(acc).toMatchObject({ source: "website", sector: "plumber", leadChannel: null });
     const [contact] = await h.db.select().from(schema.contacts).where(eq(schema.contacts.accountId, acc!.id));

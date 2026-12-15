@@ -95,7 +95,7 @@ ${o.turnstile ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api
 </header>
 ${o.body}
 <footer class="foot">
-  <span>Livearte is the trading name of ${esc(BUSINESS.owner)}, ${esc(BUSINESS.address)}.</span>
+  <span>Livearte, ${esc(BUSINESS.address)}. Full business details are in our <a href="/terms">terms</a>.</span>
   <span><a href="mailto:${esc(deps.contactEmail)}">${esc(deps.contactEmail)}</a> · <a href="/terms">Terms of business</a> · <a href="/privacy">Privacy notice</a></span>
 </footer>
 </body>
@@ -243,9 +243,9 @@ ${o.body}
         .join("");
       const pkgOptions = [
         ...pkgs.map(
-          (p) => `<label class="pkg"><input type="radio" name="package" value="${esc(p.code)}"${chosen === p.code ? " checked" : ""} required><b>${esc(p.name)}</b><span class="pr">${gbp0(p.pricePence)}</span><small>${esc(pages(p))}, ${esc(rounds(p))}${p.pricePence > 100_000 ? ". Checked by Vincent before it's sent." : ""}</small></label>`,
+          (p) => `<label class="pkg"><input type="radio" name="package" value="${esc(p.code)}"${chosen === p.code ? " checked" : ""} required><b>${esc(p.name)}</b><span class="pr">${gbp0(p.pricePence)}</span><small>${esc(pages(p))}, ${esc(rounds(p))}${p.pricePence > 100_000 ? ". Checked by hand before it's sent." : ""}</small></label>`,
         ),
-        `<label class="pkg"><input type="radio" name="package" value="unsure"${chosen === "unsure" ? " checked" : ""}><b>Not sure yet</b><span class="pr">Ask us</span><small>Vincent replies within one working day to help you choose.</small></label>`,
+        `<label class="pkg"><input type="radio" name="package" value="unsure"${chosen === "unsure" ? " checked" : ""}><b>Not sure yet</b><span class="pr">Ask us</span><small>We reply within one working day to help you choose.</small></label>`,
       ].join("");
       const on = Boolean(deps.human);
       return `<main class="formpage" id="main">
@@ -340,7 +340,7 @@ ${o.body}
   <h1>Check your inbox.</h1>
   <div class="done">
     <p>We've emailed <strong>${esc(email.trim().toLowerCase())}</strong> with your quote and a private link to accept it. It usually arrives within a few minutes; if it doesn't, check your spam folder.</p>
-    <p>If you chose Masterpiece or weren't sure which package, Vincent checks it himself and you'll hear from him within one working day.</p>
+    <p>If you chose Masterpiece or weren't sure which package, we check it by hand and you'll hear from us within one working day.</p>
     <p>Nothing is agreed and you won't pay anything until you've seen your quote and said yes.</p>
   </div>
   <p><a class="cta" href="/">Back to the home page</a></p>
