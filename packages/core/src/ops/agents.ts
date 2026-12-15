@@ -260,11 +260,12 @@ export async function recordAgentRun(
     taskId: run.taskId ?? null,
     projectId: run.projectId ?? null,
     model: run.model,
-    inputTokens: run.usage.inputTokens,
-    outputTokens: run.usage.outputTokens,
-    cacheReadTokens: run.usage.cacheReadTokens ?? 0,
-    cacheWriteTokens: run.usage.cacheWriteTokens ?? 0,
-    runtimeSeconds: run.usage.runtimeSeconds ?? 0,
+    // The columns hold whole numbers; session run time comes back fractional (e.g. 551.176s).
+    inputTokens: Math.round(run.usage.inputTokens),
+    outputTokens: Math.round(run.usage.outputTokens),
+    cacheReadTokens: Math.round(run.usage.cacheReadTokens ?? 0),
+    cacheWriteTokens: Math.round(run.usage.cacheWriteTokens ?? 0),
+    runtimeSeconds: Math.ceil(run.usage.runtimeSeconds ?? 0),
     costMillipence: cost,
     outcome: run.outcome,
   });

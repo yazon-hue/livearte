@@ -171,6 +171,18 @@ describe("agent budgets and pausing (Phase 9 'a project exceeds its budget')", (
   const setSeed = (pence: number) =>
     h.db.insert(schema.policySettings).values({ key: "ai_seed_pence", value: pence }).onConflictDoUpdate({ target: schema.policySettings.key, set: { value: pence } });
 
+  it("records a builder session whose run time is fractional (Managed Agents reports e.g. 551.176s)", async () => {
+    const cost = await recordAgentRun(h.db, {
+      agent: "builder",
+      model: "claude-opus-5-5",
+      usage: { inputTokens: 1000, outputTokens: 200, runtimeSeconds: 551.176 },
+      outcome: "session:satisfied",
+    });
+    expect(cost).toBeGreaterThan(0);
+    const [run] = await h.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.outcome, "session:satisfied"));
+    expect(run!.runtimeSeconds).toBe(552);
+  });
+
   it("an agent over its daily cap is paused and the owner told", async () => {
     await setSeed(100_000);
     await assertAgentMayRun(h.db, "qa");
