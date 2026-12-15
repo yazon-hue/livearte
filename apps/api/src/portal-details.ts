@@ -61,82 +61,87 @@ function explainMissing(m: string): string {
   return text[key] ?? m;
 }
 
-function input(f: FormFields, name: string, label: string, opts: { type?: string; hint?: string; required?: boolean } = {}) {
+type FieldOpts = { type?: string; hint?: string; required?: boolean; need?: boolean; ph?: string };
+const NEED = `<span class="need">Needed</span>`;
+function input(f: FormFields, name: string, label: string, opts: FieldOpts = {}) {
   const id = name.replace(/\./g, "-");
-  return `<label for="${id}">${esc(label)}${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ""}</label><input type="${opts.type ?? "text"}" id="${id}" name="${esc(name)}" value="${esc(f[name])}"${opts.required ? " required" : ""}>`;
+  return `<div class="field"><label for="${id}">${esc(label)}${opts.need ? NEED : ""}${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ""}</label><input type="${opts.type ?? "text"}" id="${id}" name="${esc(name)}" value="${esc(f[name])}"${opts.ph ? ` placeholder="${esc(opts.ph)}"` : ""}${opts.required ? " required" : ""}></div>`;
 }
-function area(f: FormFields, name: string, label: string, hint?: string) {
+function area(f: FormFields, name: string, label: string, hint?: string, opts: { need?: boolean; ph?: string } = {}) {
   const id = name.replace(/\./g, "-");
-  return `<label for="${id}">${esc(label)}${hint ? `<span class="hint">${esc(hint)}</span>` : ""}</label><textarea id="${id}" name="${esc(name)}">${esc(f[name])}</textarea>`;
+  return `<div class="field"><label for="${id}">${esc(label)}${opts.need ? NEED : ""}${hint ? `<span class="hint">${esc(hint)}</span>` : ""}</label><textarea id="${id}" name="${esc(name)}"${opts.ph ? ` placeholder="${esc(opts.ph)}"` : ""}>${esc(f[name])}</textarea></div>`;
 }
-function select(f: FormFields, name: string, label: string, options: Record<string, string>, blank = "Choose one") {
+function select(f: FormFields, name: string, label: string, options: Record<string, string>, blank = "Choose one", need = false) {
   const id = name.replace(/\./g, "-");
   const opts = Object.entries(options)
     .map(([v, l]) => `<option value="${esc(v)}"${f[name] === v ? " selected" : ""}>${esc(l)}</option>`)
     .join("");
-  return `<label for="${id}">${esc(label)}</label><select id="${id}" name="${esc(name)}"><option value="">${esc(blank)}</option>${opts}</select>`;
+  return `<div class="field"><label for="${id}">${esc(label)}${need ? NEED : ""}</label><select id="${id}" name="${esc(name)}"><option value="">${esc(blank)}</option>${opts}</select></div>`;
 }
 const rows = (n: number, render: (i: number) => string) => [...Array(n).keys()].map(render).join("");
 
 function detailsForm(t: string, f: FormFields, photoCount: number): string {
-  return `<form method="post" action="/portal/${t}/details" novalidate>
-<fieldset><legend>Your business</legend>
-${input(f, "business.tradingName", "Business name, as customers know it", { required: true })}
-<div class="row">${select(f, "business.sector", "Type of business", LABELS.sector)}${input(f, "business.trade", "What you do", { hint: "For example: plumber, Italian restaurant" })}</div>
-${area(f, "business.areas", "Areas you cover", "One per line, or separated by commas")}
-<div class="row">${input(f, "business.phone", "Phone number", { type: "tel" })}${input(f, "business.email", "Email for enquiries", { type: "email" })}</div>
-<div class="row">${input(f, "address.line1", "Address (if customers visit you)")}${input(f, "address.town", "Town")}${input(f, "address.postcode", "Postcode")}</div>
-${input(f, "business.hours", "Opening hours", { hint: "For example: Monday to Friday 8am to 6pm" })}
-<div class="row">${input(f, "business.yearsTrading", "Years trading", { type: "number" })}${input(f, "business.responseTime", "How quickly you usually respond")}</div>
-<div class="row">${input(f, "business.guarantee", "Guarantee you offer")}${input(f, "business.insurance", "Insurance you hold", { hint: "For example: £2m public liability" })}</div>
-${input(f, "business.hygieneRating", "Food hygiene rating (food businesses only)", { type: "number" })}
+  const leg = (n: number, title: string, intro: string) => `<legend>${n}. ${esc(title)}</legend><p class="intro">${esc(intro)}</p>`;
+  return `<div class="box"><strong>How this works.</strong> Fill in what you can and press <em>Save my details</em> at the bottom; you can come back and finish later. Boxes marked ${NEED} are what we must have before design can start. Everything else makes your site better but is optional. The grey text in each box is only an example.</div>
+<form method="post" action="/portal/${t}/details" novalidate>
+<fieldset>${leg(1, "Your business", "How customers know you and how they get in touch.")}
+${input(f, "business.tradingName", "Business name, as customers know it", { required: true, need: true, ph: "Harbour Plumbing" })}
+<div class="row">${select(f, "business.sector", "Type of business", LABELS.sector)}${input(f, "business.trade", "What you do", { hint: "In a few words", ph: "Plumber and heating engineer" })}</div>
+${area(f, "business.areas", "Areas you cover", "One per line, or separated by commas", { ph: "Bournemouth, Poole, Christchurch" })}
+<div class="row">${input(f, "business.phone", "Phone number for customers", { type: "tel", ph: "07700 900123" })}${input(f, "business.email", "Email for customer enquiries", { type: "email", ph: "hello@yourbusiness.co.uk" })}</div>
+<p class="intro">Only fill in an address if customers come to you (a shop, salon, café or showroom).</p>
+<div class="row">${input(f, "address.line1", "Street address", { ph: "12 High Street" })}${input(f, "address.town", "Town", { ph: "Poole" })}${input(f, "address.postcode", "Postcode", { ph: "BH15 1AA" })}</div>
+${input(f, "business.hours", "Opening hours", { hint: "Needed if customers visit you", ph: "Monday to Friday 8am to 6pm, Saturday 9am to 1pm" })}
+<div class="row">${input(f, "business.yearsTrading", "Years trading", { type: "number", need: true, ph: "12" })}${input(f, "business.responseTime", "How quickly you usually reply", { ph: "Same day" })}</div>
+<div class="row">${input(f, "business.guarantee", "Guarantee you offer", { ph: "12 months on all work" })}${input(f, "business.insurance", "Insurance you hold", { ph: "£2m public liability" })}</div>
+${input(f, "business.hygieneRating", "Food hygiene rating (food businesses only)", { type: "number", ph: "5" })}
 </fieldset>
 
-<fieldset><legend>Services and prices</legend><p class="hint">Only the prices you're happy to publish. Leave "price" blank for work you price by quote.</p>
+<fieldset>${leg(2, "Services and prices", "The main jobs you do. Add a price only if you're happy for it to appear on your site; otherwise leave it as priced by quote.")}
 ${rows(
   FORM_ROWS.service,
-  (i) => `<div class="box" style="margin:1rem 0"><div class="row">${input(f, `service.${i}.name`, `Service ${i + 1}`)}${select(f, `service.${i}.basis`, "How it's priced", LABELS.basis, "Priced by quote")}</div>
-${input(f, `service.${i}.description`, "Short description")}<div class="row">${input(f, `service.${i}.from`, "Price (£)")}${input(f, `service.${i}.to`, "Up to (£, optional)")}</div></div>`,
+  (i) => `<div class="box" style="margin:1rem 0"><div class="row">${input(f, `service.${i}.name`, `Service ${i + 1}`, { ph: i === 0 ? "Boiler servicing" : "" })}${select(f, `service.${i}.basis`, "How it's priced", LABELS.basis, "Priced by quote")}</div>
+${input(f, `service.${i}.description`, "Short description", { ph: i === 0 ? "Annual safety check and service for gas boilers" : "" })}<div class="row">${input(f, `service.${i}.from`, "Price from (£)", { ph: i === 0 ? "80" : "" })}${input(f, `service.${i}.to`, "Up to (£, optional)")}</div></div>`,
 )}
 </fieldset>
 
-<fieldset><legend>Your team</legend>
-${rows(FORM_ROWS.team, (i) => `<div class="row">${input(f, `team.${i}.name`, `Name ${i + 1}`)}${input(f, `team.${i}.role`, "Role")}${input(f, `team.${i}.qualifications`, "Qualifications (optional)")}</div>`)}
+<fieldset>${leg(3, "Your team", "At least one real person, so customers know who they're dealing with.")}
+${rows(FORM_ROWS.team, (i) => `<div class="row">${input(f, `team.${i}.name`, `Person ${i + 1}: name`, { need: i === 0, ph: i === 0 ? "Dan Harris" : "" })}${input(f, `team.${i}.role`, "Role", { ph: i === 0 ? "Owner and lead plumber" : "" })}${input(f, `team.${i}.qualifications`, "Qualifications (optional)", { ph: i === 0 ? "NVQ Level 3" : "" })}</div>`)}
 </fieldset>
 
-<fieldset><legend>Registrations and memberships</legend><p class="hint">For example Gas Safe, NICEIC, FENSA, TrustMark. We link to the register so visitors can check.</p>
-${rows(FORM_ROWS.accr, (i) => `<div class="row">${input(f, `accr.${i}.body`, `Body ${i + 1}`)}${input(f, `accr.${i}.number`, "Your number")}${input(f, `accr.${i}.url`, "Link to your entry", { type: "url" })}</div>`)}
-${input(f, "business.noAccreditationsReason", "If you have none, tell us why", { hint: "For example: not required for garden design" })}
+<fieldset>${leg(4, "Registrations and memberships", "Trade bodies you belong to, such as Gas Safe, NICEIC, FENSA or TrustMark. We link to the official register so visitors can check. Fill in at least one, or the box underneath.")}
+${rows(FORM_ROWS.accr, (i) => `<div class="row">${input(f, `accr.${i}.body`, `Body ${i + 1}`, { ph: i === 0 ? "Gas Safe" : "" })}${input(f, `accr.${i}.number`, "Your number", { ph: i === 0 ? "123456" : "" })}${input(f, `accr.${i}.url`, "Link to your entry (optional)", { type: "url" })}</div>`)}
+${input(f, "business.noAccreditationsReason", "No registrations? Tell us why", { need: true, hint: "Only if you have none above", ph: "Not required for garden design" })}
 </fieldset>
 
-<fieldset><legend>How the business is set up</legend>
+<fieldset>${leg(5, "How the business is set up", "Sole traders and partnerships just choose the type. Limited companies must also show these details on their website by law.")}
 ${select(f, "company.legalForm", "Business type", LABELS.legal)}
-<p class="hint">Limited companies, LLPs and PLCs only: the law requires these on your website.</p>
-<div class="row">${input(f, "company.registeredName", "Registered company name")}${input(f, "company.number", "Company number")}</div>
+<div class="row">${input(f, "company.registeredName", "Registered company name", { ph: "Harbour Plumbing Ltd" })}${input(f, "company.number", "Company number", { ph: "01234567" })}</div>
 ${select(f, "company.registeredIn", "Registered in", LABELS.registered)}
-<div class="row">${input(f, "office.line1", "Registered office")}${input(f, "office.town", "Town")}${input(f, "office.postcode", "Postcode")}</div>
+<div class="row">${input(f, "office.line1", "Registered office", { ph: "1 Office Road" })}${input(f, "office.town", "Town")}${input(f, "office.postcode", "Postcode")}</div>
 </fieldset>
 
-<fieldset><legend>In your own words</legend>
-${area(f, "voice.samples", "Paste 8 to 10 things you've written", "Emails to customers, quotes, social posts, replies to reviews. Put a line with just --- between each one.")}
-${input(f, "brand.adjectives", "Three words that describe your business", { hint: "Separated by commas" })}
+<fieldset>${leg(6, "In your own words", "So your website sounds like you, not like a template. Copy in things you've already written to customers.")}
+${area(f, "voice.samples", "8 to 10 things you've written", "Emails, quotes, texts, social posts or replies to reviews. Put a line with just --- between each one.", { need: true, ph: "Thanks for getting in touch, I can come round Tuesday morning.\n---\nAll done today. The leak was a worn washer, now replaced." })}
+${input(f, "brand.adjectives", "Three words that describe your business", { hint: "Separated by commas", ph: "reliable, tidy, friendly" })}
 </fieldset>
 
-<fieldset><legend>Reviews</legend><p class="hint">Real reviews only, copied exactly, with where and when they were left. At least 5.</p>
+<fieldset>${leg(7, "Reviews", "At least 5 real reviews, copied word for word, with where and when they were left. We never write or change reviews.")}
 ${rows(
   FORM_ROWS.review,
-  (i) => `<div class="box" style="margin:1rem 0">${input(f, `review.${i}.text`, `Review ${i + 1}`)}<div class="row">${input(f, `review.${i}.author`, "Name as shown")}${input(f, `review.${i}.source`, "Where", { hint: "Google, Checkatrade…" })}${input(f, `review.${i}.date`, "Date", { type: "date" })}${input(f, `review.${i}.rating`, "Stars (1 to 5)", { type: "number" })}</div></div>`,
+  (i) => `<div class="box" style="margin:1rem 0">${input(f, `review.${i}.text`, `Review ${i + 1}`, { need: i < 5, ph: i === 0 ? "Dan fixed our boiler the same day and left everything spotless." : "" })}<div class="row">${input(f, `review.${i}.author`, "Name as shown", { ph: i === 0 ? "Sarah P." : "" })}${input(f, `review.${i}.source`, "Where", { ph: i === 0 ? "Google" : "" })}${input(f, `review.${i}.date`, "Date", { type: "date" })}${input(f, `review.${i}.rating`, "Stars (1 to 5)", { type: "number", ph: i === 0 ? "5" : "" })}</div></div>`,
 )}
 </fieldset>
 
-<fieldset><legend>Colours and look</legend><p class="hint">Upload your logo or photos of your van or shopfront on the <a href="/portal/${t}/photos">photos page</a>, or describe them here.</p>
-${rows(FORM_ROWS.artefact, (i) => `<div class="row">${input(f, `artefact.${i}.kind`, "What it is", { hint: "Logo, van, shopfront…" })}${input(f, `artefact.${i}.description`, "Describe it")}${input(f, `artefact.${i}.colour`, "Colour code (optional)", { hint: "For example #1f5a3c" })}</div>`)}
+<fieldset>${leg(8, "Colours and look", "We take your colours from things you already use. Describe at least one here, or upload a photo of it on the photos page.")}
+<p class="intro"><a href="/portal/${t}/photos">Upload your logo, van or shopfront photos</a></p>
+${rows(FORM_ROWS.artefact, (i) => `<div class="row">${input(f, `artefact.${i}.kind`, "What it is", { need: i === 0, ph: i === 0 ? "Van" : "" })}${input(f, `artefact.${i}.description`, "Describe it", { ph: i === 0 ? "Navy van with white lettering" : "" })}${input(f, `artefact.${i}.colour`, "Colour code (optional)", { ph: i === 0 ? "#1f3a5c" : "" })}</div>`)}
 </fieldset>
 
-<fieldset><legend>Your goals</legend>
+<fieldset>${leg(9, "Your goals", "What the website should do for you.")}
 ${select(f, "goals.primaryAction", "What do you most want visitors to do?", LABELS.action)}
-${area(f, "goals.notes", "Anything else we should know?")}
-${input(f, "existingSiteUrl", "Your current website, if you have one", { type: "url" })}
+${area(f, "goals.notes", "Anything else we should know?", undefined, { ph: "We'd like more boiler installation work and fewer small call-outs." })}
+${input(f, "existingSiteUrl", "Your current website, if you have one", { type: "url", ph: "https://" })}
 ${area(f, "competitors", "Businesses you compete with (optional)", "One per line")}
 </fieldset>
 <p>Photos uploaded so far: ${photoCount}. <a href="/portal/${t}/photos">Add photos</a></p>

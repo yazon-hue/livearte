@@ -142,7 +142,7 @@ export function registerProjectPortal(app: FastifyInstance, deps: ProjectPortalD
           ...(project.status === "aftercare"
             ? [`<h3>Ask for a change</h3><form method="post" action="/portal/${t}/changes"><label for="changes">What should we change? <span class="hint">Small text, price or photo changes. You'll see a preview before it goes live.</span></label><textarea id="changes" name="changes" maxlength="${MAX_CHANGES_CHARS}" required></textarea><p><button>Send my change</button></p></form>`]
             : []),
-          ...(care.current.cancelAtPeriodEnd ? [] : [`<form method="post" action="/portal/${t}/care/cancel"><p><button style="background:#5c574f">Cancel my care plan</button></p><p class="note">It stops at the end of the month you've paid for. Your site stays live.</p></form>`]),
+          ...(care.current.cancelAtPeriodEnd ? [] : [`<form method="post" action="/portal/${t}/care/cancel"><p><button class="quiet">Cancel my care plan</button></p><p class="note">It stops at the end of the month you've paid for. Your site stays live.</p></form>`]),
         );
       } else if (care.eligible && care.plan) {
         parts.push(
@@ -243,7 +243,7 @@ export function registerProjectPortal(app: FastifyInstance, deps: ProjectPortalD
       const d = await domainForProject(db, f.project.id);
       const reg = (d?.registrant ?? {}) as Record<string, string>;
       const field = (name: string, label: string, type = "text", auto = "") =>
-        `<label for="${name}">${label}</label><input type="${type}" id="${name}" name="registrant.${name}" value="${esc(reg[name] ?? "")}"${auto ? ` autocomplete="${auto}"` : ""}>`;
+        `<div class="field"><label for="${name}">${label}</label><input type="${type}" id="${name}" name="registrant.${name}" value="${esc(reg[name] ?? "")}"${auto ? ` autocomplete="${auto}"` : ""}></div>`;
       return html(
         reply,
         200,

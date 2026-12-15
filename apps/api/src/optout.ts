@@ -18,7 +18,7 @@ export function registerOptOut(app: FastifyInstance, db: Db): void {
       reply.header("Cache-Control", "no-store");
       reply.header("Referrer-Policy", "no-referrer");
       reply.header("X-Frame-Options", "DENY");
-      reply.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+      reply.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     });
     const html = (reply: FastifyReply, status: number, title: string, body: string) => reply.code(status).type("text/html; charset=utf-8").send(page(title, body));
     const done = (reply: FastifyReply) =>
