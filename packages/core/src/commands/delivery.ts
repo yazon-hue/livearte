@@ -6,6 +6,8 @@ import { enqueueTask } from "../ops/tasks";
 import { BriefSchema, validateBrief, type Brief, type BriefIssue } from "../delivery/brief";
 import { checkRequirements, RequirementsSchema, type Requirements, type RequirementsCheck } from "../delivery/requirements";
 import { raiseEscalation } from "../ops/escalations";
+import { enqueueOutbox } from "../ops/outbox";
+import { ackSendTime, firstDraftDay } from "../policy/pacing";
 import { transitionProject } from "./projects";
 import { startClientReview } from "./review";
 
@@ -88,6 +90,13 @@ export async function saveRequirements(db: Db, projectId: string, input: unknown
   const p = await projectRow(db, projectId);
   if (check.complete && p.status === "requirements") {
     await transitionProject(db, projectId, "brief", actor);
+    const now = new Date();
+    await enqueueOutbox(db, {
+      kind: "email.details_received",
+      idempotencyKey: `details-received:${projectId}`,
+      payload: { projectId, firstDraft: firstDraftDay(now) },
+      sendAt: ackSendTime(now),
+    });
     await enqueueTask(db, {
       type: TASK_TYPES.writeBrief,
       agent: "strategist",

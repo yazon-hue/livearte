@@ -198,6 +198,17 @@ async function composeProjectEmail(db: Executor, kind: string, payload: Record<s
   const [domain] = await db.select().from(schema.domains).where(eq(schema.domains.projectId, p.id));
 
   switch (kind) {
+    case "email.details_received":
+      return mail(`We've started on your website`, [
+        `Thank you, we have everything we need for ${account.name} and we've started on your website.`,
+        ``,
+        payload.firstDraft === "tomorrow"
+          ? `Your first draft will be with you tomorrow morning. We'll email you a private link to it as soon as it's ready.`
+          : `Your first draft should be ready within a few hours. We'll email you a private link to it as soon as it is.`,
+        `It's always with you within 2 working days.`,
+        ``,
+        `You don't need to do anything in the meantime. If you think of something you forgot to tell us, just reply to this email.`,
+      ]);
     case "email.review_ready": {
       const [b] = await db.select().from(schema.builds).where(eq(schema.builds.id, String(payload.buildId)));
       const r = await revisionSummary(db, p.id);
@@ -210,7 +221,17 @@ async function composeProjectEmail(db: Executor, kind: string, payload: Record<s
         `Your ${p.wentLiveAt ? "updated " : ""}website for ${account.name} is ready for you to look at:`,
         b?.previewUrl ?? "(preview link to follow)",
         ``,
-        `It has passed our quality checks. Have a look on your phone as well as a computer.`,
+        ...(p.wentLiveAt
+          ? [`It has passed our quality checks. Have a look on your phone as well as a computer.`]
+          : [
+              `We built it from the details you gave us, and before sending it we checked it against our quality checklist:`,
+              `- how it looks and works on phones as well as computers`,
+              `- how quickly it loads`,
+              `- that it's easy to read and use, including with a screen reader`,
+              `- that every fact, price and review on it comes from what you told us, with nothing made up`,
+              ``,
+              `Have a look on your phone as well as a computer.`,
+            ]),
         rounds,
         ``,
         `When you're happy, approve it here, or tell us what to change:`,

@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema } from "@livearte/db";
 import {
@@ -153,6 +153,7 @@ describe("client review and revision rounds", () => {
       businessEmail: "hello@livearte.example",
     });
     expect(mail.text).toContain("you have 2 left");
+    expect(mail.text).toContain("with nothing made up");
     expect(mail.text).toMatch(/https:\/\/build-\d+\.la-test\.pages\.dev/);
   });
 
@@ -374,6 +375,22 @@ describe("the customer's page", () => {
 
   it("review, changes, approval, balance, web address, care plan and help all work from the private link", async () => {
     const c = await inReview("portrait");
+    // The draft is held to its paced send time: until then the page doesn't show it.
+    const early = await app.inject(`/portal/${c.token}`);
+    expect(early.body).toContain("Your site is nearly ready");
+    expect(early.body).not.toContain("Approve my site");
+    const [held] = await h.db.select().from(schema.outbox).where(and(eq(schema.outbox.kind, "email.review_ready"), sql`${schema.outbox.payload}->>'projectId' = ${c.projectId}`));
+    expect(held!.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+    expect(held!.nextAttemptAt.getUTCMinutes() % 15).not.toBe(0);
+    // At least 4 hours after the details were complete, and a "we've started" email went first.
+    expect(held!.nextAttemptAt.getTime()).toBeGreaterThanOrEqual(held!.createdAt.getTime() + 4 * 3_600_000 - 60_000);
+    const [ack] = await h.db.select().from(schema.outbox).where(eq(schema.outbox.idempotencyKey, `details-received:${c.projectId}`));
+    expect(ack!.nextAttemptAt.getTime()).toBeLessThan(held!.nextAttemptAt.getTime());
+    const ackMail = await composeCustomerEmail(h.db, "email.details_received", ack!.payload as Record<string, unknown>, { portalUrl: "https://example.test", businessName: "Livearte", businessEmail: "hello@example.test" });
+    expect(ackMail.subject).toBe("We've started on your website");
+    expect(ackMail.text).toContain("within 2 working days");
+    await h.db.update(schema.outbox).set({ nextAttemptAt: new Date(Date.now() - 1000) }).where(eq(schema.outbox.id, held!.id));
+
     const home = await app.inject(`/portal/${c.token}`);
     expect(home.statusCode).toBe(200);
     expect(home.body).toContain("ready to review");

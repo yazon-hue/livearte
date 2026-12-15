@@ -5,6 +5,7 @@ import { audit } from "../ops/audit";
 import { raiseEscalation } from "../ops/escalations";
 import { enqueueOutbox } from "../ops/outbox";
 import { enqueueTask } from "../ops/tasks";
+import { CHANGES_HOLD_MS, FIRST_DRAFT_HOLD_MS, pacedSendTime } from "../policy/pacing";
 import { latestBrief, TASK_TYPES, ValidationError } from "./delivery";
 import { transitionProject } from "./projects";
 
@@ -66,15 +67,51 @@ export async function activeCarePlan(db: Executor, projectId: string) {
   return s;
 }
 
-/** QA passed: show the customer the preview. Called by recordQaRun. */
-export async function startClientReview(db: Db, projectId: string, buildId: string, actor: string): Promise<string> {
+/**
+ * The earliest a finished draft may reach the customer (see policy/pacing.ts): 2 hours after the
+ * changes it answers were asked for, or 4 hours after the details were first complete.
+ */
+async function draftHoldUntil(db: Executor, projectId: string): Promise<Date | undefined> {
+  const [rev] = await db
+    .select({ at: schema.revisionRequests.createdAt })
+    .from(schema.revisionRequests)
+    .where(and(eq(schema.revisionRequests.projectId, projectId), eq(schema.revisionRequests.status, "building")))
+    .orderBy(desc(schema.revisionRequests.createdAt))
+    .limit(1);
+  if (rev) return new Date(rev.at.getTime() + CHANGES_HOLD_MS);
+  const [req] = await db
+    .select({ at: schema.requirements.createdAt })
+    .from(schema.requirements)
+    .where(and(eq(schema.requirements.projectId, projectId), eq(schema.requirements.complete, true)))
+    .orderBy(schema.requirements.createdAt)
+    .limit(1);
+  return req ? new Date(req.at.getTime() + FIRST_DRAFT_HOLD_MS) : undefined;
+}
+
+/**
+ * QA passed: show the customer the preview. Called by recordQaRun. The email is held to a paced
+ * send time, and the portal keeps the preview back until then too.
+ */
+export async function startClientReview(db: Db, projectId: string, buildId: string, actor: string, now = new Date()): Promise<string> {
+  const hold = await draftHoldUntil(db, projectId);
+  const sendAt = pacedSendTime(hold && hold > now ? hold : now);
   const status = await transitionProject(db, projectId, "client_review", actor);
   await db
     .update(schema.revisionRequests)
     .set({ status: "done", updatedAt: new Date() })
     .where(and(eq(schema.revisionRequests.projectId, projectId), eq(schema.revisionRequests.status, "building")));
-  await enqueueOutbox(db, { kind: "email.review_ready", idempotencyKey: `review-ready:${buildId}`, payload: { projectId, buildId } });
+  await enqueueOutbox(db, { kind: "email.review_ready", idempotencyKey: `review-ready:${buildId}`, payload: { projectId, buildId }, sendAt });
   return status;
+}
+
+/** When the customer may see this build: the review email's send time (now, for older builds). */
+export async function previewReleaseAt(db: Executor, buildId: string): Promise<Date | undefined> {
+  const [o] = await db
+    .select({ at: schema.outbox.nextAttemptAt, status: schema.outbox.status, sentAt: schema.outbox.sentAt })
+    .from(schema.outbox)
+    .where(eq(schema.outbox.idempotencyKey, `review-ready:${buildId}`));
+  if (!o) return undefined;
+  return o.sentAt ?? (o.status === "pending" ? o.at : undefined);
 }
 
 export type RevisionOutcome =

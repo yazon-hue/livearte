@@ -7,6 +7,7 @@ export const CUSTOMER_EMAIL_KINDS = [
   "email.deposit_received",
   "email.approval_lapsed",
   "email.reminder",
+  "email.details_received",
   "email.review_ready",
   "email.changes_over_limit",
   "email.balance_due",

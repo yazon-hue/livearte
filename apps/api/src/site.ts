@@ -38,6 +38,8 @@ const gbp0 = (pence: number) => `£${(pence / 100).toLocaleString("en-GB", { max
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const count = (n: number) => WORDS[n] ?? String(n);
 const pages = (p: PriceBookEntry) => (p.maxPages === 1 ? "One page" : p.maxPages ? `Up to ${count(p.maxPages)} pages` : "As many pages as you need");
+/** The first-draft promise. Masterpiece is checked by hand, so it gets longer. */
+const draftTime = (p: PriceBookEntry) => (p.pricePence > 100_000 ? "first draft in 3 to 5 working days" : "first draft in 1 to 2 working days");
 const rounds = (p: PriceBookEntry) => (p.revisionRounds === null ? "unlimited rounds of changes" : `${count(p.revisionRounds)} round${p.revisionRounds === 1 ? "" : "s"} of changes`);
 
 /** Small sliding-window limiter, per address, kept in memory (one api instance). */
@@ -188,7 +190,7 @@ ${o.body}
   ${pkgs
     .map(
       (p) => `<div><h3>${esc(p.name)}</h3><p class="p">${gbp0(p.pricePence)}</p><p class="d">${esc(p.description)}</p>
-    <p class="facts">${esc(pages(p))} · ${esc(rounds(p))} · ${p.depositBp / 100}% deposit to start</p>
+    <p class="facts">${esc(pages(p))} · ${esc(rounds(p))} · ${esc(draftTime(p))} · ${p.depositBp / 100}% deposit to start</p>
     ${Array.isArray(p.inclusions) && p.inclusions.length ? `<ul class="incl">${(p.inclusions as string[]).map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}</div>`,
     )
     .join("\n  ")}
@@ -199,7 +201,7 @@ ${o.body}
   <ol class="steps">
     <li><b>Tell us the basics</b><p>Your business name, what you do and which package. We email your fixed-price quote, usually within minutes.</p></li>
     <li><b>Say yes and pay the deposit</b><p>Accept the quote and our terms on your private page, and pay the deposit by card. Nothing is agreed until you do.</p></li>
-    <li><b>Tell us about your business</b><p>Your services, prices, reviews and photos. Everything on your site comes from what you give us.</p></li>
+    <li><b>Tell us about your business</b><p>Your services, prices, reviews and photos. Everything on your site comes from what you give us. Your first draft follows within 1 to 2 working days (3 to 5 for Masterpiece).</p></li>
     <li><b>Approve it and go live</b><p>Review a preview on your phone and computer, ask for changes, then pay the balance and it goes live.</p></li>
   </ol>
 </section>`;
@@ -243,7 +245,7 @@ ${o.body}
         .join("");
       const pkgOptions = [
         ...pkgs.map(
-          (p) => `<label class="pkg"><input type="radio" name="package" value="${esc(p.code)}"${chosen === p.code ? " checked" : ""} required><b>${esc(p.name)}</b><span class="pr">${gbp0(p.pricePence)}</span><small>${esc(pages(p))}, ${esc(rounds(p))}${p.pricePence > 100_000 ? ". Checked by hand before it's sent." : ""}</small></label>`,
+          (p) => `<label class="pkg"><input type="radio" name="package" value="${esc(p.code)}"${chosen === p.code ? " checked" : ""} required><b>${esc(p.name)}</b><span class="pr">${gbp0(p.pricePence)}</span><small>${esc(pages(p))}, ${esc(rounds(p))}, ${esc(draftTime(p))}${p.pricePence > 100_000 ? ". Checked by hand before it's sent." : ""}</small></label>`,
         ),
         `<label class="pkg"><input type="radio" name="package" value="unsure"${chosen === "unsure" ? " checked" : ""}><b>Not sure yet</b><span class="pr">Ask us</span><small>We reply within one working day to help you choose.</small></label>`,
       ].join("");

@@ -11,11 +11,11 @@ const LEASE_MS = 2 * 60_000;
  */
 export async function enqueueOutbox(
   db: Executor,
-  item: { kind: string; idempotencyKey: string; payload: Record<string, unknown> },
+  item: { kind: string; idempotencyKey: string; payload: Record<string, unknown>; sendAt?: Date },
 ): Promise<void> {
   await db
     .insert(schema.outbox)
-    .values({ kind: item.kind, idempotencyKey: item.idempotencyKey, payload: item.payload })
+    .values({ kind: item.kind, idempotencyKey: item.idempotencyKey, payload: item.payload, ...(item.sendAt ? { nextAttemptAt: item.sendAt } : {}) })
     .onConflictDoNothing({ target: schema.outbox.idempotencyKey });
 }
 

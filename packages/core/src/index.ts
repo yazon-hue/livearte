@@ -36,6 +36,7 @@ export * from "./delivery/examples";
 export * from "./legal";
 export * from "./messaging/emails";
 export * from "./policy/schedule";
+export * from "./policy/pacing";
 export * from "./ops/roles";
 export * from "./commands/replies";
 export * from "./commands/owner";

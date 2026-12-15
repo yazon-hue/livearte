@@ -7,6 +7,7 @@ import {
   carePlanOffer,
   domainForProject,
   latestPassingBuild,
+  previewReleaseAt,
   markCareCancelling,
   openTicket,
   paidDomainAddonPence,
@@ -104,8 +105,14 @@ export function registerProjectPortal(app: FastifyInstance, deps: ProjectPortalD
       parts.push(`<p>We'll email you as soon as there's something to look at. You don't need to do anything right now.</p>`);
     }
 
-    if (project.status === "client_review") {
-      const build = await latestPassingBuild(db, project.id);
+    const build = project.status === "client_review" ? await latestPassingBuild(db, project.id) : undefined;
+    const release = build ? await previewReleaseAt(db, build.id) : undefined;
+    const held = !!release && release.getTime() > Date.now();
+    if (held) {
+      parts[0] = `<h1>Your site is nearly ready</h1>`;
+      parts.push(`<p>We're putting the finishing touches to it. We'll email you as soon as it's ready to review. You don't need to do anything right now.</p>`);
+    }
+    if (project.status === "client_review" && !held) {
       const r = await revisionSummary(db, project.id);
       const rounds = project.wentLiveAt
         ? "These are the changes you asked for. Your live site doesn't change until you approve them."
