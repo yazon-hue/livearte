@@ -43,12 +43,12 @@ Every Phase 9 step and failure scenario has an automated test that runs on a rea
 I'll do these with you in the browser pane: you sign in, I click through, and I stop for anything only you should do (card details, approvals, copying keys you'd rather handle yourself). Full details for each are in the runbook section shown.
 
 - [x] GitHub repository (`yazon-hue/livearte`)
-- [ ] Railway: project, Postgres, the `api`, `worker` and `dashboard` services, public domains (§1)
-- [ ] Sentry DSN and Better Stack heartbeat and uptime monitors (§1)
-- [ ] Anthropic API key with billing on, then `pnpm agents:provision` for the Builder (§9)
-- [ ] Cloudflare: API token with Pages: Edit, account id, a private R2 bucket (§9, §10)
-- [ ] Stripe **test** keys and a test-mode webhook to `https://<api>/webhooks/stripe` (§10)
-- [ ] Gmail app password, Telegram bot token and chat id (§10)
+- [x] Railway: project, Postgres, the `api`, `worker` and `dashboard` services, public domains (§1)
+- [x] Sentry DSN and Better Stack heartbeat and uptime monitors (§1)
+- [x] Anthropic API key with billing on, then `pnpm agents:provision` for the Builder (§9)
+- [x] Cloudflare: API token with Pages: Edit, account id, a private R2 bucket (§9, §10)
+- [x] Stripe **test** keys and a test-mode webhook to `https://<api>/webhooks/stripe` (§10)
+- [x] Gmail API (OAuth refresh token), Telegram bot token and chat id (§10)
 - [ ] Dashboard: `DASHBOARD_ORIGIN`, `OWNER_EMAIL`; sign in by email link and add a passkey on your phone (§13)
 - [ ] Google Places and PageSpeed key with a £1 budget alert, Companies House key (§12)
 - [ ] A separate outreach mailbox (§12). Outreach stays in **shadow mode** for the test run.

@@ -24,11 +24,11 @@ You need these accounts. Each step says exactly what to copy where.
      | `DASHBOARD_ORIGIN` = `https://<dashboard-domain>`, `OWNER_EMAIL` = the address sign-in links go to, plus the four Gmail variables (as for the worker) to send them (M7, §13) | — | — | ✓ |
 
    - **Networking:** generate a public domain for `api` and for `dashboard`. The worker needs no public domain.
-3. **Sentry** (free). Create a Node.js project and copy its DSN into `SENTRY_DSN`.
-4. **Better Stack** (free):
-   - Create a **Heartbeat** monitor with a 1-minute period and 2-minute grace. Copy its URL into `HEARTBEAT_URL_WORKER`.
-   - Create **Uptime** monitors for `https://<api-domain>/ready` and `https://<dashboard-domain>/api/health`.
-   - Install the Better Stack app on your phone and turn on alerts.
+3. **Sentry** (free). Create a Node.js project ("Vanilla", error monitoring only) and copy its DSN into `SENTRY_DSN`. Set it on the worker and reference it from the api with `${{worker.SENTRY_DSN}}`. The DSN only lets services send errors in, so it is not a secret.
+4. **Better Stack** (free: 10 monitors and 10 heartbeats, checks every 3 minutes, **email alerts only**; calls, SMS and push need a paid plan):
+   - Create a **Heartbeat** monitor with a 1-minute period and 2-minute grace. Copy its URL into `HEARTBEAT_URL_WORKER` on the worker.
+   - Create **Uptime** monitors ("URL becomes unavailable") for `https://<api-domain>/ready` and `https://<dashboard-domain>/api/health`.
+   - Alerts go by email to the Better Stack account address. Telegram alerts come from the worker itself, so they cannot report a dead worker: Better Stack covers that case.
 
 ## 2. How deploys work
 
@@ -43,7 +43,7 @@ You need these accounts. Each step says exactly what to copy where.
 | Dashboard home | Each service, its state (Running / Silent), when it last reported, and its version |
 | `https://<api-domain>/health` | The api process is up |
 | `https://<api-domain>/ready` | The api can reach the database (returns 503 if not) |
-| Better Stack | Phone alert if the worker stops reporting for more than 3 minutes, or if the api or dashboard is down |
+| Better Stack | Email alert if the worker stops reporting for more than 3 minutes, or if the api or dashboard is down |
 | Sentry | Any unhandled error, by service |
 | Railway → service → Logs | Structured JSON logs; filter by `"level":50` for errors |
 
