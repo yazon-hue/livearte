@@ -9,6 +9,7 @@ import {
   checkRequirements,
   assertAssetRoom,
   FORM_ROWS,
+  FORM_SHOWN,
   formFromRequirements,
   latestRequirements,
   PolicyError,
@@ -20,6 +21,7 @@ import {
   resolvePortalToken,
   submitRequirementsForm,
   ValidationError,
+  VOICE_QUESTIONS,
   type FormFields,
 } from "@livearte/core";
 import { MissingIntegrationError, sniffUpload, type AssetStore } from "@livearte/integrations";
@@ -47,8 +49,7 @@ const LABELS = {
 function explainMissing(m: string): string {
   const key = m.split(":")[0]!.replace(/\s*\[.*$/, "").trim();
   const text: Record<string, string> = {
-    "voice.samples": "8 to 10 things you've written yourself: emails, quotes, social posts or replies to reviews. We write your site in your voice.",
-    reviews: "At least 5 real reviews, with where and when they were left.",
+    "voice.samples": "Three short answers or pieces of your own writing, under \u201cIn your own words\u201d. We write your site in your voice.",
     "business.services": "A price for every service that isn't priced by quote.",
     "business.yearsTrading": "How many years you've been trading.",
     "business.team": "At least one named person in the business.",
@@ -80,72 +81,106 @@ function select(f: FormFields, name: string, label: string, options: Record<stri
 }
 const rows = (n: number, render: (i: number) => string) => [...Array(n).keys()].map(render).join("");
 
+/** True when any box of rows [from, to) under this prefix has something in it. */
+const anyFilled = (f: FormFields, prefix: string, from: number, to: number) =>
+  Object.entries(f).some(([k, v]) => {
+    const m = k.match(new RegExp(`^${prefix}\\.(\\d+)\\.`));
+    return m && Number(m[1]) >= from && Number(m[1]) < to && (v ?? "").trim() !== "";
+  });
+/** The first `shown` rows, then the rest folded behind "Add more", opened if any are already filled. */
+function rowsWithMore(f: FormFields, prefix: keyof typeof FORM_ROWS, label: string, render: (i: number) => string) {
+  const total = FORM_ROWS[prefix];
+  const shown = FORM_SHOWN[prefix];
+  const extra = [...Array(total - shown).keys()].map((i) => render(i + shown)).join("");
+  return `${rows(shown, render)}<details class="more"${anyFilled(f, prefix, shown, total) ? " open" : ""}><summary>${esc(label)}</summary>${extra}</details>`;
+}
+
 function detailsForm(t: string, f: FormFields, photoCount: number): string {
-  const leg = (n: number, title: string, intro: string) => `<legend>${n}. ${esc(title)}</legend><p class="intro">${esc(intro)}</p>`;
-  return `<div class="box"><strong>How this works.</strong> Fill in what you can and press <em>Save my details</em> at the bottom; you can come back and finish later. Boxes marked ${NEED} are what we must have before design can start. Everything else makes your site better but is optional. The grey text in each box is only an example.</div>
+  const leg = (n: number, title: string, intro: string) => `<legend><span class="num">${n}</span>${esc(title)}</legend><p class="intro">${esc(intro)}</p>`;
+  const visits = ["address.line1", "address.town", "address.postcode", "business.hours"].some((k) => (f[k] ?? "").trim());
+  const extrasFilled = ["business.responseTime", "business.guarantee", "business.insurance", "business.hygieneRating", "goals.notes", "existingSiteUrl", "competitors"].some((k) => (f[k] ?? "").trim());
+  return `<div class="box"><strong>About 10 minutes.</strong> Part one is the essentials we need to start designing. Part two is optional extras. You can save at any point and come back later. Boxes marked ${NEED} must be filled in; the grey text in a box is only an example.</div>
 <form method="post" action="/portal/${t}/details" novalidate>
+<h2>Part one: the essentials</h2>
 <fieldset>${leg(1, "Your business", "How customers know you and how they get in touch.")}
 ${input(f, "business.tradingName", "Business name, as customers know it", { required: true, need: true, ph: "Harbour Plumbing" })}
-<div class="row">${select(f, "business.sector", "Type of business", LABELS.sector)}${input(f, "business.trade", "What you do", { hint: "In a few words", ph: "Plumber and heating engineer" })}</div>
-${area(f, "business.areas", "Areas you cover", "One per line, or separated by commas", { ph: "Bournemouth, Poole, Christchurch" })}
+<div class="row">${select(f, "business.sector", "Type of business", LABELS.sector, "Choose one", true)}${input(f, "business.trade", "What you do", { hint: "In a few words", ph: "Plumber and heating engineer" })}</div>
+${input(f, "business.areas", "Areas you cover", { hint: "Separated by commas", ph: "Bournemouth, Poole, Christchurch" })}
 <div class="row">${input(f, "business.phone", "Phone number for customers", { type: "tel", ph: "07700 900123" })}${input(f, "business.email", "Email for customer enquiries", { type: "email", ph: "hello@yourbusiness.co.uk" })}</div>
-<p class="intro">Only fill in an address if customers come to you (a shop, salon, café or showroom).</p>
+${input(f, "business.yearsTrading", "Years trading", { type: "number", need: true, ph: "12" })}
+<details class="more"${visits ? " open" : ""}><summary>Do customers come to you? Add your address and opening hours</summary>
+<p class="intro">Needed for restaurants, shops and anyone whose customers visit.</p>
 <div class="row">${input(f, "address.line1", "Street address", { ph: "12 High Street" })}${input(f, "address.town", "Town", { ph: "Poole" })}${input(f, "address.postcode", "Postcode", { ph: "BH15 1AA" })}</div>
-${input(f, "business.hours", "Opening hours", { hint: "Needed if customers visit you", ph: "Monday to Friday 8am to 6pm, Saturday 9am to 1pm" })}
-<div class="row">${input(f, "business.yearsTrading", "Years trading", { type: "number", need: true, ph: "12" })}${input(f, "business.responseTime", "How quickly you usually reply", { ph: "Same day" })}</div>
-<div class="row">${input(f, "business.guarantee", "Guarantee you offer", { ph: "12 months on all work" })}${input(f, "business.insurance", "Insurance you hold", { ph: "£2m public liability" })}</div>
-${input(f, "business.hygieneRating", "Food hygiene rating (food businesses only)", { type: "number", ph: "5" })}
+${input(f, "business.hours", "Opening hours", { ph: "Monday to Friday 8am to 6pm, Saturday 9am to 1pm" })}
+</details>
 </fieldset>
 
-<fieldset>${leg(2, "Services and prices", "The main jobs you do. Add a price only if you're happy for it to appear on your site; otherwise leave it as priced by quote.")}
-${rows(
-  FORM_ROWS.service,
-  (i) => `<div class="box" style="margin:1rem 0"><div class="row">${input(f, `service.${i}.name`, `Service ${i + 1}`, { ph: i === 0 ? "Boiler servicing" : "" })}${select(f, `service.${i}.basis`, "How it's priced", LABELS.basis, "Priced by quote")}</div>
-${input(f, `service.${i}.description`, "Short description", { ph: i === 0 ? "Annual safety check and service for gas boilers" : "" })}<div class="row">${input(f, `service.${i}.from`, "Price from (£)", { ph: i === 0 ? "80" : "" })}${input(f, `service.${i}.to`, "Up to (£, optional)")}</div></div>`,
-)}
-</fieldset>
-
-<fieldset>${leg(3, "Your team", "At least one real person, so customers know who they're dealing with.")}
-${rows(FORM_ROWS.team, (i) => `<div class="row">${input(f, `team.${i}.name`, `Person ${i + 1}: name`, { need: i === 0, ph: i === 0 ? "Dan Harris" : "" })}${input(f, `team.${i}.role`, "Role", { ph: i === 0 ? "Owner and lead plumber" : "" })}${input(f, `team.${i}.qualifications`, "Qualifications (optional)", { ph: i === 0 ? "NVQ Level 3" : "" })}</div>`)}
-</fieldset>
-
-<fieldset>${leg(4, "Registrations and memberships", "Trade bodies you belong to, such as Gas Safe, NICEIC, FENSA or TrustMark. We link to the official register so visitors can check. Fill in at least one, or the box underneath.")}
-${rows(FORM_ROWS.accr, (i) => `<div class="row">${input(f, `accr.${i}.body`, `Body ${i + 1}`, { ph: i === 0 ? "Gas Safe" : "" })}${input(f, `accr.${i}.number`, "Your number", { ph: i === 0 ? "123456" : "" })}${input(f, `accr.${i}.url`, "Link to your entry (optional)", { type: "url" })}</div>`)}
-${input(f, "business.noAccreditationsReason", "No registrations? Tell us why", { need: true, hint: "Only if you have none above", ph: "Not required for garden design" })}
-</fieldset>
-
-<fieldset>${leg(5, "How the business is set up", "Sole traders and partnerships just choose the type. Limited companies must also show these details on their website by law.")}
-${select(f, "company.legalForm", "Business type", LABELS.legal)}
+<fieldset class="legal">${leg(2, "How the business is set up", "Limited companies must show their company details on their website by law, so we ask for those too.")}
+${select(f, "company.legalForm", "Business type", LABELS.legal, "Choose one", true)}
+<div class="company-extra">
 <div class="row">${input(f, "company.registeredName", "Registered company name", { ph: "Harbour Plumbing Ltd" })}${input(f, "company.number", "Company number", { ph: "01234567" })}</div>
 ${select(f, "company.registeredIn", "Registered in", LABELS.registered)}
 <div class="row">${input(f, "office.line1", "Registered office", { ph: "1 Office Road" })}${input(f, "office.town", "Town")}${input(f, "office.postcode", "Postcode")}</div>
+</div>
 </fieldset>
 
-<fieldset>${leg(6, "In your own words", "So your website sounds like you, not like a template. Copy in things you've already written to customers.")}
-${area(f, "voice.samples", "8 to 10 things you've written", "Emails, quotes, texts, social posts or replies to reviews. Put a line with just --- between each one.", { need: true, ph: "Thanks for getting in touch, I can come round Tuesday morning.\n---\nAll done today. The leak was a worn washer, now replaced." })}
-${input(f, "brand.adjectives", "Three words that describe your business", { hint: "Separated by commas", ph: "reliable, tidy, friendly" })}
+<fieldset>${leg(3, "You and your team", "At least one real person, so customers know who they're dealing with.")}
+${rowsWithMore(f, "team", "Add more people", (i) => `<div class="row">${input(f, `team.${i}.name`, i === 0 ? "Your name" : `Person ${i + 1}: name`, { need: i === 0, ph: i === 0 ? "Dan Harris" : "" })}${input(f, `team.${i}.role`, "Role", { ph: i === 0 ? "Owner and lead plumber" : "" })}${input(f, `team.${i}.qualifications`, "Qualifications (optional)", { ph: i === 0 ? "NVQ Level 3" : "" })}</div>`)}
 </fieldset>
 
-<fieldset>${leg(7, "Reviews", "At least 5 real reviews, copied word for word, with where and when they were left. We never write or change reviews.")}
-${rows(
-  FORM_ROWS.review,
-  (i) => `<div class="box" style="margin:1rem 0">${input(f, `review.${i}.text`, `Review ${i + 1}`, { need: i < 5, ph: i === 0 ? "Dan fixed our boiler the same day and left everything spotless." : "" })}<div class="row">${input(f, `review.${i}.author`, "Name as shown", { ph: i === 0 ? "Sarah P." : "" })}${input(f, `review.${i}.source`, "Where", { ph: i === 0 ? "Google" : "" })}${input(f, `review.${i}.date`, "Date", { type: "date" })}${input(f, `review.${i}.rating`, "Stars (1 to 5)", { type: "number", ph: i === 0 ? "5" : "" })}</div></div>`,
+<fieldset>${leg(4, "Services and prices", "Your main jobs. Add a price only if you're happy for it to appear on your site.")}
+${rowsWithMore(
+  f,
+  "service",
+  "Add more services",
+  (i) => `<div class="box" style="margin:1rem 0"><div class="row">${input(f, `service.${i}.name`, `Service ${i + 1}`, { ph: i === 0 ? "Boiler servicing" : "" })}${select(f, `service.${i}.basis`, "How it's priced", LABELS.basis, "Priced by quote")}</div>
+${input(f, `service.${i}.description`, "Short description (optional)", { ph: i === 0 ? "Annual safety check and service for gas boilers" : "" })}<div class="row">${input(f, `service.${i}.from`, "Price from (£)", { ph: i === 0 ? "80" : "" })}${input(f, `service.${i}.to`, "Up to (£, optional)")}</div></div>`,
 )}
 </fieldset>
 
-<fieldset>${leg(8, "Colours and look", "We take your colours from things you already use. Describe at least one here, or upload a photo of it on the photos page.")}
-<p class="intro"><a href="/portal/${t}/photos">Upload your logo, van or shopfront photos</a></p>
-${rows(FORM_ROWS.artefact, (i) => `<div class="row">${input(f, `artefact.${i}.kind`, "What it is", { need: i === 0, ph: i === 0 ? "Van" : "" })}${input(f, `artefact.${i}.description`, "Describe it", { ph: i === 0 ? "Navy van with white lettering" : "" })}${input(f, `artefact.${i}.colour`, "Colour code (optional)", { ph: i === 0 ? "#1f3a5c" : "" })}</div>`)}
+<fieldset>${leg(5, "Registrations and memberships", "Trade bodies such as Gas Safe, NICEIC, FENSA or TrustMark. We link to the official register so visitors can check. Fill in one, or tell us why you have none.")}
+${rowsWithMore(f, "accr", "Add more registrations", (i) => `<div class="row">${input(f, `accr.${i}.body`, `Body ${i + 1}`, { ph: i === 0 ? "Gas Safe" : "" })}${input(f, `accr.${i}.number`, "Your number", { ph: i === 0 ? "123456" : "" })}${input(f, `accr.${i}.url`, "Link to your entry (optional)", { type: "url" })}</div>`)}
+${input(f, "business.noAccreditationsReason", "None? Tell us why", { need: true, hint: "Only if you have none above", ph: "Not required for garden design" })}
 </fieldset>
 
-<fieldset>${leg(9, "Your goals", "What the website should do for you.")}
-${select(f, "goals.primaryAction", "What do you most want visitors to do?", LABELS.action)}
+<fieldset>${leg(6, "In your own words", "So your website sounds like you, not a template. Answer these quickly, the way you'd say it to a customer. Three answers is enough.")}
+${VOICE_QUESTIONS.map((q, i) => area(f, `voice.answer.${i}`, q, undefined, { need: i === 0 })).join("")}
+<details class="more"${(f["voice.samples"] ?? "").trim() ? " open" : ""}><summary>Or paste things you've already written</summary>
+${area(f, "voice.samples", "Emails, quotes, texts or social posts", "Put a line with just --- between each one. Each counts the same as an answer above.", { ph: "Thanks for getting in touch, I can come round Tuesday morning.\n---\nAll done today. The leak was a worn washer, now replaced." })}
+</details>
+${input(f, "brand.adjectives", "Three words that describe your business", { hint: "Separated by commas", ph: "reliable, tidy, friendly" })}
+</fieldset>
+
+<fieldset>${leg(7, "Reviews", "Copy your best reviews word for word. With 5 or more we add a reviews section; with fewer we leave it out. We never write or change reviews. Nothing here is required.")}
+<div class="row">${input(f, "rating.url", "Link to your reviews", { type: "url", ph: "https://g.page/your-business" })}${input(f, "rating.source", "Where", { ph: "Google" })}</div>
+<div class="row">${input(f, "rating.value", "Overall score", { ph: "4.9" })}${input(f, "rating.count", "Number of reviews", { type: "number", ph: "37" })}</div>
+${rowsWithMore(
+  f,
+  "review",
+  "Add more reviews",
+  (i) => `<div class="box" style="margin:1rem 0">${area(f, `review.${i}.text`, `Review ${i + 1}`, undefined, { ph: i === 0 ? "Dan fixed our boiler the same day and left everything spotless." : "" })}<div class="row">${input(f, `review.${i}.author`, "Name as shown", { ph: i === 0 ? "Sarah P." : "" })}${input(f, `review.${i}.source`, "Where", { ph: i === 0 ? "Google" : "" })}${input(f, `review.${i}.date`, "Date", { type: "date" })}${input(f, `review.${i}.rating`, "Stars", { type: "number", ph: i === 0 ? "5" : "" })}</div></div>`,
+)}
+</fieldset>
+
+<fieldset>${leg(8, "Colours", "We take your colours from something you already use: your logo, van, shopfront or uniform. Describe one, or upload a photo of it.")}
+<p class="intro"><a href="/portal/${t}/photos">Upload your logo or photos</a> (photos uploaded so far: ${photoCount})</p>
+${rowsWithMore(f, "artefact", "Add another", (i) => `<div class="row">${input(f, `artefact.${i}.kind`, "What it is", { need: i === 0, ph: i === 0 ? "Van" : "" })}${input(f, `artefact.${i}.description`, "Describe it", { ph: i === 0 ? "Navy van with white lettering" : "" })}${input(f, `artefact.${i}.colour`, "Colour code (optional)", { ph: i === 0 ? "#1f3a5c" : "" })}</div>`)}
+</fieldset>
+
+<fieldset>${leg(9, "Your goal", "The one thing your website should get visitors to do.")}
+${select(f, "goals.primaryAction", "What do you most want visitors to do?", LABELS.action, "Choose one", true)}
+</fieldset>
+
+<details class="extras"${extrasFilled ? " open" : ""}><summary>Part two: make it even better (optional)</summary>
+<fieldset>${leg(10, "Extra details", "Anything here helps, but none of it is needed.")}
+<div class="row">${input(f, "business.responseTime", "How quickly you usually reply", { ph: "Same day" })}${input(f, "business.guarantee", "Guarantee you offer", { ph: "12 months on all work" })}</div>
+<div class="row">${input(f, "business.insurance", "Insurance you hold", { ph: "£2m public liability" })}${input(f, "business.hygieneRating", "Food hygiene rating (food businesses)", { type: "number", ph: "5" })}</div>
 ${area(f, "goals.notes", "Anything else we should know?", undefined, { ph: "We'd like more boiler installation work and fewer small call-outs." })}
 ${input(f, "existingSiteUrl", "Your current website, if you have one", { type: "url", ph: "https://" })}
-${area(f, "competitors", "Businesses you compete with (optional)", "One per line")}
+${area(f, "competitors", "Businesses you compete with", "One per line")}
 </fieldset>
-<p>Photos uploaded so far: ${photoCount}. <a href="/portal/${t}/photos">Add photos</a></p>
-<button>Save my details</button><p class="note">You can save and come back to finish later.</p></form>`;
+</details>
+<p style="margin-top:2rem"><button>Save my details</button></p><p class="note">You can save and come back to finish later.</p></form>`;
 }
 
 function uploadForm(t: string, assets: { kind: string; filename: string; description: string | null }[], contactEmail: string) {

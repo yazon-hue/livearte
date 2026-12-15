@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLE_REQUIREMENTS } from "./examples";
 import { RequirementsSchema } from "./requirements";
-import { describeField, formFromRequirements, pounds, requirementsFromForm } from "./requirements-form";
+import { describeField, formFromRequirements, pounds, requirementsFromForm, VOICE_QUESTIONS } from "./requirements-form";
 
 const photoAssets = EXAMPLE_REQUIREMENTS.photos.map((p) => ({ id: p.assetId, kind: "photo", description: p.description }));
 
@@ -12,7 +12,7 @@ describe("portal requirements form", () => {
     // The call transcript is yours, not the customer's: the portal save carries it over.
     expect(back).toEqual({
       ...EXAMPLE_REQUIREMENTS,
-      voice: { samples: EXAMPLE_REQUIREMENTS.voice.samples },
+      voice: { samples: EXAMPLE_REQUIREMENTS.voice.samples, answers: [] },
       business: { ...EXAMPLE_REQUIREMENTS.business, hours: { ...EXAMPLE_REQUIREMENTS.business.hours!, source: "customer, via the portal" } },
     });
   });
@@ -46,6 +46,34 @@ describe("portal requirements form", () => {
     expect(raw.business.company.number).toBeUndefined();
     expect(raw.voice.samples).toEqual(["First email", "Second one"]);
     expect(raw.brand.adjectives).toEqual(["honest", "quick"]);
+  });
+
+  it("keeps voice answers and the overall rating through a save and reload", () => {
+    const fields = {
+      ...formFromRequirements(EXAMPLE_REQUIREMENTS),
+      [`voice.answer.0`]: "We fix boilers, mostly.",
+      [`voice.answer.2`]: "Happy to quote, when suits?",
+      "rating.url": "https://g.page/example",
+      "rating.source": "Google",
+      "rating.value": "4.9",
+      "rating.count": "37",
+      "rating.asOf": "2026-12-15",
+    };
+    const back = RequirementsSchema.parse(requirementsFromForm(fields, photoAssets));
+    expect(back.voice.answers).toEqual([
+      { question: VOICE_QUESTIONS[0], answer: "We fix boilers, mostly." },
+      { question: VOICE_QUESTIONS[2], answer: "Happy to quote, when suits?" },
+    ]);
+    expect(back.aggregateRating).toEqual({ value: 4.9, count: 37, source: "Google", url: "https://g.page/example", asOf: "2026-12-15" });
+    expect(back.reviewsUrl).toBeUndefined();
+    const again = formFromRequirements(back);
+    expect([again["voice.answer.0"], again["voice.answer.1"], again["rating.url"]]).toEqual(["We fix boilers, mostly.", undefined, "https://g.page/example"]);
+  });
+
+  it("keeps a reviews link on its own when there is no full rating", () => {
+    const back = requirementsFromForm({ "rating.url": "https://g.page/example", "rating.value": "4.9" }) as { aggregateRating?: unknown; reviewsUrl?: string };
+    expect(back.aggregateRating).toBeUndefined();
+    expect(back.reviewsUrl).toBe("https://g.page/example");
   });
 
   it("only uses photos that have a description, and turns logos into brand artefacts", () => {

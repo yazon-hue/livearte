@@ -352,7 +352,7 @@ describe("details and photos after the deposit", () => {
     const fields = formFromRequirements(EXAMPLE_REQUIREMENTS) as Record<string, string>;
     const res = await post(`/portal/${c.token}/details`, Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)));
     expect(res.statusCode).toBe(200);
-    expect(res.body).toContain("8 to 10 things you&#39;ve written yourself");
+    expect(res.body).toContain("Three short answers or pieces of your own writing");
     const saved = await latestRequirements(h.db, c.projectId);
     expect(saved?.complete).toBe(false);
   });
@@ -403,7 +403,7 @@ describe("details and photos after the deposit", () => {
     const c = await paidCustomer();
     for (const d of ["Van outside a job", "New bathroom", "Alex and Sam"]) await upload(c.token, { kind: "photo", description: d }, { name: "p.jpg", type: "image/jpeg", bytes: jpeg });
     const fields = Object.fromEntries(Object.entries(formFromRequirements(EXAMPLE_REQUIREMENTS)).filter(([, v]) => v !== undefined)) as Record<string, string>;
-    fields["voice.samples"] = Array.from({ length: 8 }, (_, i) => `Email ${i + 1}: thanks for having us round.`).join("\n---\n");
+    fields["voice.samples"] = Array.from({ length: 3 }, (_, i) => `Email ${i + 1}: thanks for having us round.`).join("\n---\n");
     const res = await post(`/portal/${c.token}/details`, fields);
     expect(res.body).toContain("we have everything we need");
 

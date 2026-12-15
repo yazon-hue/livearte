@@ -54,10 +54,14 @@ export const RequirementsSchema = z.object({
   voice: z.object({
     /** The owner's own writing: emails, quotes, posts, review replies (rule C17). */
     samples: z.array(text).default([]),
+    /** Short answers in the owner's own words to the form's voice questions; they count as samples. */
+    answers: z.array(z.object({ question: text, answer: text })).default([]),
     callTranscript: text.optional(),
   }),
   reviews: z.array(z.object({ text: text, author: text, source: text, date: isoDate, rating: z.number().min(1).max(5).optional() })).default([]),
   aggregateRating: z.object({ value: z.number(), count: z.number().int(), source: text, asOf: isoDate, url: z.url() }).optional(),
+  /** Where the business's reviews can be read (Google, Checkatrade, Trustpilot...), for the team to check. */
+  reviewsUrl: z.url().optional(),
   brand: z.object({
     /** Things the palette may come from: logo, van livery, shopfront, uniform, signage, menu (rule K5). */
     artefacts: z.array(z.object({ kind: text, description: text, colourHex: z.string().regex(/^#[0-9a-f]{6}$/i).optional(), assetId: z.uuid().optional() })).default([]),
@@ -81,15 +85,20 @@ export interface RequirementsCheck {
   fallbacks: string[];
 }
 
+/** Owner's own writing needed before copy (C17): samples plus answers to the voice questions. */
+export const MIN_VOICE_SAMPLES = 3;
+/** Below this many real reviews the site has no testimonials section (R1). */
+export const MIN_REVIEWS_FOR_TESTIMONIALS = 5;
+
 /** The D6 brief gate: design work does not start until this passes. */
 export function checkRequirements(req: Requirements): RequirementsCheck {
   const b = req.business;
   const missing: string[] = [];
   const fallbacks: string[] = [];
 
-  if (req.voice.samples.length < 8 && !req.voice.callTranscript)
-    missing.push(`voice.samples: need 8–10 samples of the owner's own writing or a call transcript (have ${req.voice.samples.length}) [C17]`);
-  if (req.reviews.length < 5) missing.push(`reviews: need at least 5 real reviews with source and date (have ${req.reviews.length}) [R1]`);
+  const voice = req.voice.samples.length + req.voice.answers.length;
+  if (voice < MIN_VOICE_SAMPLES && !req.voice.callTranscript)
+    missing.push(`voice.samples: need ${MIN_VOICE_SAMPLES} pieces of the owner's own writing (samples or answers to the voice questions) or a call transcript (have ${voice}) [C17]`);
   if (b.services.some((s) => s.priceBasis !== "quote" && s.priceFromPence === undefined))
     missing.push("business.services: every service priced other than by quote needs a price [C16]");
   if (b.yearsTrading === undefined) missing.push("business.yearsTrading [C16]");
@@ -107,6 +116,10 @@ export function checkRequirements(req: Requirements): RequirementsCheck {
   }
   if (req.brand.artefacts.length === 0) missing.push("brand.artefacts: at least one logo, livery, shopfront, uniform or menu to take colours from [K5]");
 
+  if (req.reviews.length < MIN_REVIEWS_FOR_TESTIMONIALS)
+    fallbacks.push(
+      `Only ${req.reviews.length} reviews: leave out the testimonials section (R1). Show a rating only if aggregateRating is supplied, with its source and count. Never write, pad or paraphrase reviews`,
+    );
   if (req.photos.length < 3) fallbacks.push(`Only ${req.photos.length} usable photos: build type-led (I5) and send the shot list`);
 
   return { complete: missing.length === 0, missing, fallbacks };

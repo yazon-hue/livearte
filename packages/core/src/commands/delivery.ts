@@ -52,7 +52,10 @@ async function nextVersion(db: Executor, table: typeof schema.requirements | typ
 
 export async function latestRequirements(db: Executor, projectId: string) {
   const [r] = await db.select().from(schema.requirements).where(eq(schema.requirements.projectId, projectId)).orderBy(desc(schema.requirements.version)).limit(1);
-  return r ? { ...r, data: r.data as Requirements } : undefined;
+  if (!r) return undefined;
+  // Re-parse so fields added since this version was saved get their defaults (e.g. voice.answers).
+  const parsed = RequirementsSchema.safeParse(r.data);
+  return { ...r, data: parsed.success ? parsed.data : (r.data as Requirements) };
 }
 
 export async function latestBrief(db: Executor, projectId: string) {

@@ -7,6 +7,15 @@ import type { Requirements } from "./requirements";
  * Validation stays with RequirementsSchema; this only reshapes and tidies what was typed.
  */
 export const FORM_ROWS = { service: 8, team: 4, accr: 4, review: 10, artefact: 3 } as const;
+/** Rows shown before the "add more" fold; the rest are tucked away. */
+export const FORM_SHOWN = { service: 3, team: 1, accr: 1, review: 3, artefact: 1 } as const;
+
+/** Quick questions for owners with nothing written to hand. Each answer counts as a voice sample (C17). */
+export const VOICE_QUESTIONS = [
+  "How would you describe what you do to a new customer?",
+  "What do customers most often thank you for?",
+  "Write a quick reply to someone asking for a quote.",
+] as const;
 
 export type FormFields = Record<string, string | undefined>;
 export interface FormAsset {
@@ -45,6 +54,16 @@ const place = (f: FormFields, p: string) => {
   const postcode = opt(f[`${p}.postcode`]);
   return line1 || town || postcode ? { line1: line1 ?? "", town: town ?? "", postcode: postcode ?? "" } : undefined;
 };
+
+/** An overall rating only when every part of it is given, so the site can show its source and count (R3). */
+function rating(f: FormFields) {
+  const value = opt(f["rating.value"]);
+  const count = opt(f["rating.count"]);
+  const source = opt(f["rating.source"]);
+  const url = opt(f["rating.url"]);
+  if (!value || !count || !source || !url) return undefined;
+  return { value: num(value), count: int(count), source, url, asOf: opt(f["rating.asOf"]) ?? new Date().toISOString().slice(0, 10) };
+}
 
 export function requirementsFromForm(f: FormFields, assets: FormAsset[] = []): unknown {
   // Blank optional boxes are left out entirely, not saved as empty values.
@@ -100,6 +119,7 @@ function shape(f: FormFields, assets: FormAsset[]) {
         .split(/^\s*---\s*$/m)
         .map((x) => x.trim())
         .filter(Boolean),
+      answers: VOICE_QUESTIONS.map((question, i) => ({ question, answer: s(f[`voice.answer.${i}`]) })).filter((a) => a.answer),
     },
     reviews: range(FORM_ROWS.review)
       .filter((i) => s(f[`review.${i}.text`]))
@@ -110,6 +130,9 @@ function shape(f: FormFields, assets: FormAsset[]) {
         date: s(f[`review.${i}.date`]),
         rating: num(f[`review.${i}.rating`]),
       })),
+    aggregateRating: rating(f),
+    // A full rating carries its own link; a link on its own is kept for the team to check.
+    reviewsUrl: rating(f) ? undefined : opt(f["rating.url"]),
     brand: {
       artefacts: [
         ...assets.filter((a) => a.kind === "logo" || a.kind === "brand").map((a) => ({ kind: a.kind, description: a.description ?? a.kind, assetId: a.id })),
@@ -135,7 +158,7 @@ export function formFromRequirements(r: Requirements): FormFields {
     "business.tradingName": b.tradingName,
     "business.sector": b.sector,
     "business.trade": b.trade,
-    "business.areas": b.areas.join("\n"),
+    "business.areas": b.areas.join(", "),
     "business.phone": b.phoneE164,
     "business.email": b.email,
     "address.line1": b.address?.line1,
@@ -156,6 +179,11 @@ export function formFromRequirements(r: Requirements): FormFields {
     "office.town": b.company.registeredOffice?.town,
     "office.postcode": b.company.registeredOffice?.postcode,
     "voice.samples": r.voice.samples.join("\n---\n"),
+    "rating.value": r.aggregateRating?.value.toString(),
+    "rating.count": r.aggregateRating?.count.toString(),
+    "rating.source": r.aggregateRating?.source,
+    "rating.asOf": r.aggregateRating?.asOf,
+    "rating.url": r.aggregateRating?.url ?? r.reviewsUrl,
     "brand.adjectives": r.brand.adjectives.join(", "),
     "goals.primaryAction": r.goals.primaryAction,
     "goals.notes": r.goals.notes,
@@ -173,6 +201,10 @@ export function formFromRequirements(r: Requirements): FormFields {
   });
   b.team.forEach((x, i) => Object.assign(f, { [`team.${i}.name`]: x.name, [`team.${i}.role`]: x.role, [`team.${i}.qualifications`]: x.qualifications }));
   b.accreditations.forEach((x, i) => Object.assign(f, { [`accr.${i}.body`]: x.body, [`accr.${i}.number`]: x.number, [`accr.${i}.url`]: x.registerUrl }));
+  r.voice.answers.forEach((a) => {
+    const i = VOICE_QUESTIONS.indexOf(a.question as (typeof VOICE_QUESTIONS)[number]);
+    if (i >= 0) f[`voice.answer.${i}`] = a.answer;
+  });
   r.reviews.forEach((x, i) =>
     Object.assign(f, { [`review.${i}.text`]: x.text, [`review.${i}.author`]: x.author, [`review.${i}.source`]: x.source, [`review.${i}.date`]: x.date, [`review.${i}.rating`]: x.rating?.toString() }),
   );
@@ -202,11 +234,13 @@ export function describeField(path: string): string {
     priceToPence: "price to",
     registerUrl: "link to the register",
     date: "date (YYYY-MM-DD)",
+    reviewsUrl: "Link to your reviews",
   };
   const last = parts.at(-1)!;
   if (parts[1] === "services") return `${row("Service")}: ${names[last] ?? last}`;
   if (parts[1] === "team") return `${row("Team member")}: ${last}`;
   if (parts[1] === "accreditations") return `${row("Accreditation")}: ${names[last] ?? last}`;
+  if (parts[0] === "aggregateRating") return `Overall rating: ${last === "url" ? "link" : last}`;
   if (parts[0] === "reviews") return `${row("Review")}: ${names[last] ?? last}`;
   if (parts[1] === "address") return `Address: ${last}`;
   if (parts[2] === "registeredOffice") return `Registered office: ${last}`;

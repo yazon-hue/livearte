@@ -38,7 +38,7 @@ For a local business, the website's job is to confirm what a visitor has half-de
 
 ## Reviews and proof (legal: DMCC Act 2024, CMA208, ASA)
 
-- **Real reviews only (R1, blocker).** Quote reviews word for word from a source the client supplied. Record the source and date in the brief. Never invent names, towns, star ratings, averages or counts. If there are no reviews yet, use `[CLIENT TO SUPPLY]`, which blocks launch.
+- **Real reviews only (R1, blocker).** Quote reviews word for word from a source the client supplied. Record the source and date in the brief. Never invent names, towns, star ratings, averages or counts. With fewer than 5 supplied reviews, leave the testimonials section out entirely rather than padding it. Show an overall rating only when the requirements give its value, count, source and link.
 - **Honest presentation (R2, blocker).** Don't filter to show only 5-star reviews. Aggregates show their source and count ("4.9 on Google from 212 reviews"), carry a date or a live link, and link to the full profile.
 - **No incentives (R3, blocker).** Nothing may reward a customer for leaving a review. A neutral "leave us a review" link is fine.
 - **No review markup (R4).** Never add `aggregateRating` or `review` structured data for the business's own testimonials. Google ignores it and it looks manipulative.

@@ -37,5 +37,9 @@ button{font:500 .8125rem Jost,sans-serif;letter-spacing:.2em;text-transform:uppe
 button:hover{background:var(--gold2)}button.quiet{background:transparent;color:var(--cream);border:1px solid var(--field)}button.quiet:hover{border-color:var(--gold);color:var(--gold)}
 .box{border:1px solid var(--line);border-radius:2px;padding:1rem 1.25rem;background:var(--panel)}
 footer{border-top:1px solid var(--line);padding-top:1.25rem}
+details.more{margin:.75rem 0 0}details.more>summary,details.extras>summary{cursor:pointer;list-style:none;color:var(--gold2)}details.more>summary::-webkit-details-marker,details.extras>summary::-webkit-details-marker{display:none}
+details.more>summary{padding:.5rem 0;font-weight:400}details.more>summary::before{content:"+ ";color:var(--gold)}details.more[open]>summary::before{content:"\\2212  "}
+details.extras{margin:2.5rem 0 1rem;border-top:1px solid var(--line);padding-top:1.5rem}details.extras>summary{font:400 1.75rem "Cormorant Garamond",Georgia,serif;color:var(--cream)}details.extras>summary::after{content:"  +";color:var(--gold)}details.extras[open]>summary::after{content:"  \\2212"}
+legend .num{font:400 .8rem Jost,sans-serif;color:var(--gold);letter-spacing:.1em;margin-right:.6rem;vertical-align:.3em}.company-extra{display:none}fieldset.legal:has(option[value=ltd]:checked,option[value=llp]:checked,option[value=plc]:checked) .company-extra{display:block}
 </style></head><body><main><a class="brand" href="/">LIVEARTE</a>${body}<footer class="note" style="margin-top:3rem">Livearte · <a href="/terms">Terms of business</a> · <a href="/privacy">Privacy notice</a></footer></main></body></html>`;
 }

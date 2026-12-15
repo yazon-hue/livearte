@@ -28,7 +28,7 @@ A Livearte site has to pass one test: someone who knows the business would recog
 
 Do the steps in order. Each step needs the one before it.
 
-1. **Check the brief is complete (rule D6).** You need: 8 to 10 samples of the owner's own writing, or a call transcript (C17); at least 5 real reviews with source and date; services with price ranges; areas served; accreditation numbers; years trading; team names; where the opening hours come from; and at least 3 usable real photos. With fewer than 3 photos, use the type-led fallback (I5) and send the client the shot list in `references/visual-system.md`. If anything else is missing, stop and ask. Don't fill gaps.
+1. **Check the brief is complete (rule D6).** You need: at least 3 pieces of the owner's own words, as writing samples or answers to the voice questions, or a call transcript (C17); any real reviews, with source and date (with fewer than 5, leave out the testimonials section, R1); services with price ranges; areas served; accreditation numbers; years trading; team names; where the opening hours come from; and at least 3 usable real photos. With fewer than 3 photos, use the type-led fallback (I5) and send the client the shot list in `references/visual-system.md`. If anything else is missing, stop and ask. Don't fill gaps.
 2. **Write the design contract (D1).** Copy `templates/DESIGN.md` and `templates/tokens.json` into the project and fill them in:
    - 4 to 6 colours with set roles, where the primary colour comes from a client artefact (K5)
    - fonts justified against three personality adjectives taken from the brief (T11)

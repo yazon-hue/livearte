@@ -4,7 +4,7 @@ Generic copy is the loudest AI tell, and the easiest to avoid. Write as the owne
 
 ## Start from the owner's words
 
-- Build a voice profile from 8 to 10 samples of the owner's own writing (emails, quotes, social posts, replies to reviews) or a call transcript (C17). A tone adjective like "friendly" or "professional" is not enough.
+- Build a voice profile from the owner's own words: at least 3 writing samples (emails, quotes, social posts, replies to reviews) or short answers to the portal's voice questions, or a call transcript (C17). Answers are spoken-style; take vocabulary and rhythm from them, not grammar slips. A tone adjective like "friendly" or "professional" is not enough.
 - Note in the brief:
   - how they say hello and sign off
   - the words they use for their own work ("job", "install", "fit", "service")

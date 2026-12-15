@@ -48,7 +48,7 @@ const blocker = (ruleId: string) => ({ ruleId, severity: "blocker" as const, lev
 describe("delivery pipeline records", () => {
   it("incomplete requirements are saved but don't start the brief", async () => {
     const p = await paidProject();
-    const r = await saveRequirements(h.db, p, { ...EXAMPLE_REQUIREMENTS, reviews: [] }, "portal:customer");
+    const r = await saveRequirements(h.db, p, { ...EXAMPLE_REQUIREMENTS, business: { ...EXAMPLE_REQUIREMENTS.business, team: [] } }, "portal:customer");
     expect(r.complete).toBe(false);
     expect(await status(p)).toBe("requirements");
     expect(await tasksFor(p)).toHaveLength(0);

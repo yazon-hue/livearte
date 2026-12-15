@@ -40,6 +40,7 @@ export const EXAMPLE_REQUIREMENTS: Requirements = {
   },
   voice: {
     samples: [],
+    answers: [],
     callTranscript:
       "Dan: We do boilers, mostly. Repairs, services, the odd new install. I tell people the price before I start, and if it's going to cost more I stop and ring them. Most of our work's in Kirkstall, Headingley, that way. People want someone who turns up when they said they would.",
   },

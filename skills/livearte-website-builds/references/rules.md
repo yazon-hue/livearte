@@ -33,7 +33,7 @@ How each rule is checked:
 | C14 | UK spelling and formats: -ise house style, colour/centre/programme, £ with no space, "13 December 2026", 01xxx/07xxx phone format | Zero US spellings or formats | static | standard |
 | C15 | Understated tone: no "!" in body copy, no hype superlatives | Zero occurrences | static | standard |
 | C16 | Industry fields present. Trades: accreditation + number, areas, response time, guarantee. Restaurants: cuisine, named dishes, hours, booking, allergen statement. Professional services: who they serve, pricing basis, professional body, key deadlines | Fail if any field is missing and not marked N/A in the brief | brief | standard |
-| C17 | Voice is built from 8–10 owner writing samples or a call transcript, not a tone adjective | Brief contains a voice profile before copy is generated | process | standard |
+| C17 | Voice is built from at least 3 pieces of the owner's own words (writing samples or short answers to the voice questions) or a call transcript, not a tone adjective | Brief contains a voice profile before copy is generated | process | standard |
 
 ## Typography
 
@@ -171,7 +171,7 @@ How each rule is checked:
 
 | ID | Rule | Pass/fail test | Checked by | Severity |
 |---|---|---|---|---|
-| R1 | No invented reviews | Testimonials verbatim from a client-supplied source with source and date recorded; zero invented names, towns, star averages or counts; missing reviews become `[CLIENT TO SUPPLY]`, which blocks launch | brief | **blocker** |
+| R1 | No invented reviews | Testimonials verbatim from a client-supplied source with source and date recorded; zero invented names, towns, star averages or counts; with fewer than 5 supplied reviews the testimonials section is left out, never padded | brief | **blocker** |
 | R2 | No misleading review presentation | No 5-star-only filtering; aggregates show source and count ("4.9 on Google from 212 reviews") and are dated or live-linked; link to the full profile | review | **blocker** |
 | R3 | No review incentives | No reward tied to reviews; a neutral "leave us a review" link only | review | **blocker** |
 | R4 | No self-serving review schema | Zero `aggregateRating`/`review` markup for the business's own testimonials | static | standard |

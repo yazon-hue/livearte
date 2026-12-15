@@ -269,7 +269,7 @@
       "category": "copy",
       "severity": "standard",
       "method": "process",
-      "rule": "Voice is built from 8–10 owner writing samples or a call transcript, not a tone adjective",
+      "rule": "Voice is built from at least 3 pieces of the owner's own words (writing samples or short answers to the voice questions) or a call transcript, not a tone adjective",
       "test": "Brief contains a voice profile before copy is generated",
       "evidence": "Sourced",
       "sources": [
@@ -1608,7 +1608,7 @@
       "severity": "blocker",
       "method": "brief",
       "rule": "No invented reviews",
-      "test": "Testimonials verbatim from a client-supplied source with source and date recorded; zero invented names, towns, star averages or counts; missing reviews become `[CLIENT TO SUPPLY]`, which blocks launch",
+      "test": "Testimonials verbatim from a client-supplied source with source and date recorded; zero invented names, towns, star averages or counts; with fewer than 5 supplied reviews the testimonials section is left out, never padded",
       "evidence": "Sourced",
       "sources": [
         {

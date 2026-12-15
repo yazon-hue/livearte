@@ -13,8 +13,7 @@ describe("requirements gate (D6)", () => {
   });
 
   it.each<[string, (r: Requirements) => void, RegExp]>([
-    ["no voice material", (r) => { r.voice = { samples: ["one"] }; }, /C17/],
-    ["too few reviews", (r) => { r.reviews = r.reviews.slice(0, 4); }, /R1/],
+    ["too little voice material", (r) => { r.voice = { samples: ["one"], answers: [{ question: "q", answer: "two" }] }; }, /C17/],
     ["unpriced service", (r) => { delete r.business.services[0]!.priceFromPence; }, /services/],
     ["no years trading", (r) => { delete r.business.yearsTrading; }, /yearsTrading/],
     ["no team", (r) => { r.business.team = []; }, /team/],
@@ -36,6 +35,20 @@ describe("requirements gate (D6)", () => {
     r.business.noAccreditationsReason = "Dog grooming has no statutory register";
     r.business.company = { legalForm: "sole_trader" };
     expect(checkRequirements(r).complete).toBe(true);
+  });
+
+  it("three pieces of the owner's words are enough, counting samples and answers together", () => {
+    const r = clone(EXAMPLE_REQUIREMENTS);
+    r.voice = { samples: ["one", "two"], answers: [{ question: "q", answer: "three" }] };
+    expect(checkRequirements(r).complete).toBe(true);
+  });
+
+  it("fewer than 5 reviews drops the testimonials section instead of blocking", () => {
+    const r = clone(EXAMPLE_REQUIREMENTS);
+    r.reviews = r.reviews.slice(0, 2);
+    const c = checkRequirements(r);
+    expect(c.complete).toBe(true);
+    expect(c.fallbacks.join("\n")).toMatch(/Only 2 reviews: leave out the testimonials section \(R1\)/);
   });
 
   it("few photos is a fallback, not a block", () => {
