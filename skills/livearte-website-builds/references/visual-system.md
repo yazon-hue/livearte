@@ -81,6 +81,7 @@ Every visual choice needs a reason you can point to: a van, a shopfront, a unifo
 ## Motion
 
 - **Less is better.** Use one well-planned moment, such as the page load or one hero detail, not motion on every section.
+- **Signature kit.** Every site gets the effects in `motion-kit.md`, all concentrated in the hero and the buttons. Copy them from there; they are built to pass the rules below.
 - **Durations (M1):** 100 to 400ms, hover and press at most 200ms, and nothing at 500ms or more except one deliberate moment.
 - **Easing (M2):** `ease-out` for things entering and `ease-in` for things leaving. Linear only for progress bars and spinners.
 - **Never (M4):**
