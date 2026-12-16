@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema } from "@livearte/db";
 import { enqueueTask, PolicyError } from "@livearte/core";
-import { PermanentError, runOnce } from "../apps/worker/src/dispatcher";
+import { laneOf, PermanentError, runOnce, startLanes } from "../apps/worker/src/dispatcher";
 import { freshDb } from "./helpers";
 
 let h: Awaited<ReturnType<typeof freshDb>>;
@@ -42,5 +42,40 @@ describe("worker dispatcher", () => {
     expect(await runOnce(h.db, "w", {})).toBe(false);
     expect(await runOnce(h.db, "w", { "d.other": async () => null })).toBe(false);
     expect((await status(id)).status).toBe("queued");
+  });
+});
+
+describe("worker lanes", () => {
+  it("puts every real task type in the right lane", () => {
+    for (const t of ["bd.research", "sales.draft", "sales.classify_reply", "sales.answer_reply"]) expect(laneOf(t)).toBe("selling");
+    for (const t of ["strategist.write_brief", "builder.build", "qa.run", "delivery.publish", "delivery.connect_domain", "delivery.answer_ticket"]) expect(laneOf(t)).toBe("delivery");
+    expect(laneOf("something.new")).toBe("delivery");
+  });
+
+  it("keeps selling while a long build is still running", async () => {
+    let finishBuild!: () => void;
+    const buildDone = new Promise<void>((r) => (finishBuild = r));
+    const build = await enqueueTask(h.db, { type: "builder.lane_test" });
+    const sale = await enqueueTask(h.db, { type: "sales.lane_test" });
+    const lanes = startLanes(
+      h.db,
+      "w-lanes",
+      {
+        "builder.lane_test": async () => {
+          await buildDone;
+          return { built: true };
+        },
+        "sales.lane_test": async () => ({ drafted: true }),
+      },
+      () => {},
+    );
+    try {
+      await expect.poll(async () => (await status(sale)).status, { timeout: 10_000 }).toBe("succeeded");
+      expect(await status(build)).toMatchObject({ status: "running", leaseOwner: "w-lanes/delivery" });
+    } finally {
+      finishBuild();
+      await lanes.stop();
+    }
+    expect((await status(build)).status).toBe("succeeded");
   });
 });

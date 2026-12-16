@@ -7,7 +7,7 @@ import { MissingIntegrationError } from "@livearte/integrations";
 import { flushOutbox, raiseEscalation, runCustomerChasers, runWatchdog, seedAgentConfig, type OutboxHandler } from "@livearte/core";
 import { chargeUnrecordedBuildSessions } from "@livearte/agents";
 import { registerSchedules } from "./jobs";
-import { startDispatcher, type TaskHandler } from "./dispatcher";
+import { startLanes, type TaskHandler } from "./dispatcher";
 import { pipelineHandlers, productionDeps } from "./pipeline";
 import { outboxHandlers, productionChannels } from "./messaging";
 import { aftercareHandlers, productionAftercare, runAftercareSweep } from "./aftercare";
@@ -143,15 +143,16 @@ await boss.work("report.daily", async () => log.info(await runDailyReport(db, re
 await boss.work("report.weekly", async () => log.info(await runWeeklyInsights(db, reports), "weekly insights"));
 await boss.work("report.reconcile", async () => log.info(await runStripeReconciliation(db, reports), "stripe reconciliation"));
 
-const dispatcher = startDispatcher(db, workerId, TASK_HANDLERS, (err) => {
+// Selling and delivery work in separate lanes, so a site build never pauses marketing.
+const dispatcher = startLanes(db, workerId, TASK_HANDLERS, (err, lane) => {
   captureError(err);
-  log.error({ err }, "dispatcher error");
+  log.error({ err, lane }, "dispatcher error");
 });
 
 // Beat once immediately so a fresh deploy shows as alive straight away.
 await recordHeartbeat(db, "worker", version, startedAt);
 await pingHeartbeat(env.HEARTBEAT_URL_WORKER);
-log.info({ version, workerId, taskTypes: Object.keys(TASK_HANDLERS) }, "worker started");
+log.info({ version, workerId, lanes: dispatcher.lanes }, "worker started");
 
 process.on("unhandledRejection", (err) => {
   captureError(err);

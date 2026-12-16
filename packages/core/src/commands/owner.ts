@@ -199,6 +199,20 @@ export async function rerunQa(db: Db, projectId: string, actor: string): Promise
   const [b] = await db.select().from(schema.builds).where(eq(schema.builds.projectId, projectId)).orderBy(desc(schema.builds.attempt)).limit(1);
   if (!b?.previewUrl) throw new PolicyError("NOT_ALLOWED", "There's no preview build to check yet");
   if (p.status === "escalated") await transitionProject(db, projectId, "qa", actor);
-  await enqueueTask(db, { type: TASK_TYPES.runQa, agent: "qa", entityType: "project", entityId: projectId, payload: { buildId: b.id }, idempotencyKey: `qa-rerun:${b.id}:${Date.now()}` });
+  // A QA run already waiting (say, for a retry after an outage) runs now instead: never two at once.
+  const [waiting] = await db
+    .update(schema.tasks)
+    .set({ runAt: new Date(), payload: { buildId: b.id }, updatedAt: new Date() })
+    .where(and(eq(schema.tasks.entityId, projectId), eq(schema.tasks.type, TASK_TYPES.runQa), eq(schema.tasks.status, "queued")))
+    .returning({ id: schema.tasks.id });
+  const [running] = waiting
+    ? []
+    : await db
+        .select({ id: schema.tasks.id })
+        .from(schema.tasks)
+        .where(and(eq(schema.tasks.entityId, projectId), eq(schema.tasks.type, TASK_TYPES.runQa), eq(schema.tasks.status, "running")));
+  if (!waiting && !running) {
+    await enqueueTask(db, { type: TASK_TYPES.runQa, agent: "qa", entityType: "project", entityId: projectId, payload: { buildId: b.id }, idempotencyKey: `qa-rerun:${b.id}:${Date.now()}` });
+  }
   await audit(db, { actor, action: "qa.rerun", entityType: "project", entityId: projectId, data: { buildId: b.id } });
 }

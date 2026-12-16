@@ -67,3 +67,43 @@ export function startDispatcher(
     },
   };
 }
+
+/**
+ * Lanes run side by side, each one task at a time, so a long site build never holds up
+ * finding and answering customers. A task type goes to the lane whose prefix it starts with;
+ * anything unlisted runs in the delivery lane.
+ */
+export const LANES = {
+  selling: ["bd.", "sales.", "crm."],
+  delivery: ["strategist.", "builder.", "qa.", "delivery."],
+} as const;
+export type Lane = keyof typeof LANES;
+
+export function laneOf(type: string): Lane {
+  return (Object.keys(LANES) as Lane[]).find((lane) => LANES[lane].some((p) => type.startsWith(p))) ?? "delivery";
+}
+
+export function splitIntoLanes(handlers: Record<string, TaskHandler>): Record<Lane, Record<string, TaskHandler>> {
+  const lanes: Record<Lane, Record<string, TaskHandler>> = { selling: {}, delivery: {} };
+  for (const [type, handler] of Object.entries(handlers)) lanes[laneOf(type)][type] = handler;
+  return lanes;
+}
+
+/** Start one dispatcher per lane. Each lane holds its own leases, named after the lane. */
+export function startLanes(
+  db: Db,
+  workerId: string,
+  handlers: Record<string, TaskHandler>,
+  onError: (err: unknown, lane: Lane) => void,
+): { lanes: Record<Lane, string[]>; stop: () => Promise<void> } {
+  const split = splitIntoLanes(handlers);
+  const running = (Object.keys(split) as Lane[]).map((lane) =>
+    startDispatcher(db, `${workerId}/${lane}`, split[lane], (err) => onError(err, lane)),
+  );
+  return {
+    lanes: { selling: Object.keys(split.selling), delivery: Object.keys(split.delivery) },
+    stop: async () => {
+      await Promise.all(running.map((r) => r.stop()));
+    },
+  };
+}

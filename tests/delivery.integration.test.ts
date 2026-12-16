@@ -8,6 +8,7 @@ import {
   buildMayRun,
   holdProject,
   recordAgentRun,
+  rerunQa,
   resumeProject,
   unchargedBuildSessions,
   createProject,
@@ -196,5 +197,29 @@ describe("spend can't slip past the budgets", () => {
     const rows = await h.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.sessionId, `${s}_1`));
     expect(rows).toHaveLength(1);
     expect((await unchargedBuildSessions(h.db)).filter((x) => x.projectId === p).map((x) => x.sessionId)).toEqual([`${s}_3`]);
+  });
+});
+
+describe("re-running QA", () => {
+  it("brings a waiting QA retry forward instead of adding a second run", async () => {
+    const p = await paidProject();
+    const r = await saveRequirements(h.db, p, EXAMPLE_REQUIREMENTS, "portal:customer");
+    const brief = await saveBrief(h.db, p, r.id, EXAMPLE_BRIEF, "agent:strategist");
+    const b = await startBuild(h.db, p, brief.id, null, "agent:builder");
+    await finishBuild(h.db, b.id, { ok: true, previewUrl: "https://example.pages.dev" }, "agent:builder");
+    const qaTasks = async () => (await tasksFor(p)).filter((t) => t.type === TASK_TYPES.runQa);
+    const [first] = await qaTasks();
+    // It failed and is waiting two hours for its next try.
+    await h.db.update(schema.tasks).set({ runAt: new Date(Date.now() + 2 * 3600_000), attempts: 4 }).where(eq(schema.tasks.id, first!.id));
+
+    await rerunQa(h.db, p, "owner:dashboard");
+    const after = await qaTasks();
+    expect(after).toHaveLength(1);
+    expect(after[0]!.runAt.getTime()).toBeLessThanOrEqual(Date.now());
+
+    // With nothing waiting, it queues one.
+    await h.db.update(schema.tasks).set({ status: "dead_letter" }).where(eq(schema.tasks.id, first!.id));
+    await rerunQa(h.db, p, "owner:dashboard");
+    expect((await qaTasks()).filter((t) => t.status === "queued")).toHaveLength(1);
   });
 });
