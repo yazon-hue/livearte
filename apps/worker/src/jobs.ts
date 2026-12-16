@@ -26,6 +26,7 @@ export const SCHEDULES: ScheduledJob[] = [
   { name: "customers.chase", cron: "0 10 * * *", description: "Remind customers who've gone quiet; tell the owner when it's gone on too long" },
   { name: "report.daily", cron: "30 7 * * *", description: "Morning report to Telegram, kept on the Reports page" },
   { name: "report.weekly", cron: "35 7 * * 1", description: "Weekly insights: best sectors, openings, channels and packages" },
+  { name: "agents.charge", cron: "*/15 * * * *", description: "Charge any Builder session that ran but was never recorded, so budgets see it" },
   { name: "report.reconcile", cron: "0 3 * * *", description: "Compare the last week's payments with Stripe and alert on any difference" },
 ];
 

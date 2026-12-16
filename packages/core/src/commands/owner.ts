@@ -1,4 +1,5 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { latestBrief } from "./delivery";
 import { schema, type Db, type Executor } from "@livearte/db";
 import { NotFoundError, PolicyError } from "../errors";
 import { ValidationError } from "./delivery";
@@ -156,6 +157,25 @@ export async function cancelProject(db: Db, projectId: string, actor: string): P
 export async function resumeProject(db: Db, projectId: string, to: "requirements" | "brief" | "building" | "qa" | "client_review" | "final_payment", actor: string): Promise<void> {
   assertOwner(actor, "resume a project");
   await transitionProject(db, projectId, to, actor);
+  // A held project's queued builds were skipped, so sending it back to building starts a new one.
+  if (to === "building") {
+    const [waiting] = await db
+      .select({ id: schema.tasks.id })
+      .from(schema.tasks)
+      .where(and(eq(schema.tasks.entityId, projectId), eq(schema.tasks.type, TASK_TYPES.build), inArray(schema.tasks.status, ["queued", "running"])))
+      .limit(1);
+    if (waiting) return; // that one runs now the project is building again; never two at once
+    const brief = await latestBrief(db, projectId);
+    if (!brief) throw new PolicyError("NOT_ALLOWED", "There's no brief to build from yet. Send it back to brief instead.");
+    await enqueueTask(db, {
+      type: TASK_TYPES.build,
+      agent: "builder",
+      entityType: "project",
+      entityId: projectId,
+      payload: { briefId: brief.id },
+      idempotencyKey: `build:resume:${projectId}:${Date.now()}`,
+    });
+  }
 }
 
 /** Try a stopped task again (after an outage, say). Its alert is closed; a new failure raises a new one. */

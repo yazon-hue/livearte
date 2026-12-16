@@ -15,6 +15,7 @@ import {
   qaContextFrom,
   qaFindingsFor,
   recordAgentRun,
+  unchargedBuildSessions,
   type Brief,
 } from "@livearte/core";
 import { RUBRIC } from "@livearte/qa";
@@ -205,20 +206,14 @@ export async function runBuild(
     });
   } finally {
     const s = await client.beta.sessions.retrieve(session.id);
-    const u = s.usage ?? {};
     await recordAgentRun(db, {
       agent: "builder",
       model: BUILDER_MODEL,
       taskId: args.taskId,
       projectId: args.projectId,
+      sessionId: session.id,
       outcome: `session:${outcome}`,
-      usage: {
-        inputTokens: u.input_tokens ?? 0,
-        outputTokens: u.output_tokens ?? 0,
-        cacheReadTokens: u.cache_read_input_tokens ?? 0,
-        cacheWriteTokens: (u.cache_creation?.ephemeral_5m_input_tokens ?? 0) + (u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
-        runtimeSeconds: u.active_seconds ?? 0,
-      },
+      usage: sessionUsage(s),
     });
   }
 
@@ -344,6 +339,37 @@ export async function driveSession(client: Anthropic, sessionId: string, kickoff
   }
   await sessions.events.send(sessionId, { events: [{ type: "user.interrupt" }] }).catch(() => undefined);
   return "timeout";
+}
+
+type SessionInfo = Awaited<ReturnType<Anthropic["beta"]["sessions"]["retrieve"]>>;
+function sessionUsage(s: Pick<SessionInfo, "usage">) {
+  const u = s.usage ?? {};
+  return {
+    inputTokens: u.input_tokens ?? 0,
+    outputTokens: u.output_tokens ?? 0,
+    cacheReadTokens: u.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: (u.cache_creation?.ephemeral_5m_input_tokens ?? 0) + (u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
+    runtimeSeconds: u.active_seconds ?? 0,
+  };
+}
+
+/**
+ * Charge Builder sessions that ran but were never recorded (see unchargedBuildSessions), using
+ * Anthropic's own usage figures for each. Sessions still running are left for the next sweep.
+ */
+export async function chargeUnrecordedBuildSessions(db: Db, client: Anthropic = anthropic()): Promise<{ charged: number; pencePlus: number; waiting: number }> {
+  const result = { charged: 0, pencePlus: 0, waiting: 0 };
+  for (const { sessionId, projectId } of await unchargedBuildSessions(db)) {
+    const s = await client.beta.sessions.retrieve(sessionId);
+    if (s.status === "running" || s.status === "rescheduling") {
+      result.waiting++;
+      continue;
+    }
+    const millipence = await recordAgentRun(db, { agent: "builder", model: BUILDER_MODEL, projectId, sessionId, outcome: "session:charged-late", usage: sessionUsage(s) });
+    result.charged++;
+    result.pencePlus += millipence / 1000;
+  }
+  return result;
 }
 
 /**

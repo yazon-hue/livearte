@@ -561,9 +561,15 @@ export const agentRuns = pgTable(
     /** Thousandths of a penny, so many tiny runs still add up exactly. */
     costMillipence: bigint("cost_millipence", { mode: "number" }).notNull(),
     outcome: text("outcome").notNull(),
+    /** The Managed Agents session this run was, so a session is never charged twice or missed. */
+    sessionId: text("session_id"),
     createdAt: createdAt(),
   },
-  (t) => [index("agent_runs_agent_at_idx").on(t.agent, t.createdAt), index("agent_runs_project_idx").on(t.projectId)],
+  (t) => [
+    index("agent_runs_agent_at_idx").on(t.agent, t.createdAt),
+    index("agent_runs_project_idx").on(t.projectId),
+    uniqueIndex("agent_runs_session_uq").on(t.sessionId),
+  ],
 );
 
 /** Things that need the owner. One open escalation per dedupe key. */

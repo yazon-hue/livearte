@@ -142,6 +142,18 @@ export async function saveBrief(db: Db, projectId: string, requirementsId: strin
 }
 
 /** Record that a Builder session has started. Attempt numbers are per project. */
+/**
+ * Whether a queued build may still run. Every build is queued with the project at "building";
+ * if the owner has since held (escalated) or cancelled it, the build is skipped before anything
+ * is spent. Resuming the project to "building" queues a fresh one.
+ */
+export async function buildMayRun(db: Executor, projectId: string, taskId: string, actor: string): Promise<boolean> {
+  const [p] = await db.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, projectId));
+  if (p?.status === "building") return true;
+  await audit(db, { actor, action: "build.skipped", entityType: "project", entityId: projectId, data: { taskId, status: p?.status ?? null } });
+  return false;
+}
+
 export async function startBuild(
   db: Executor,
   projectId: string,

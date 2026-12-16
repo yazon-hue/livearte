@@ -5,6 +5,7 @@ import { baseEnvSchema, captureError, createLogger, initSentry, loadEnv, pingHea
 import { createDb, recordHeartbeat } from "@livearte/db";
 import { MissingIntegrationError } from "@livearte/integrations";
 import { flushOutbox, raiseEscalation, runCustomerChasers, runWatchdog, seedAgentConfig, type OutboxHandler } from "@livearte/core";
+import { chargeUnrecordedBuildSessions } from "@livearte/agents";
 import { registerSchedules } from "./jobs";
 import { startDispatcher, type TaskHandler } from "./dispatcher";
 import { pipelineHandlers, productionDeps } from "./pipeline";
@@ -122,6 +123,18 @@ await boss.work("outreach.replies", async () => {
 await boss.work("customers.chase", async () => {
   const r = await runCustomerChasers(db);
   if (Object.values(r).some((n) => n > 0)) log.info(r, "customer chasers");
+});
+
+// Every Builder session counts against the budgets, even one whose own recording failed.
+const chargeSessions = async () => {
+  if (!process.env.ANTHROPIC_API_KEY) return;
+  const r = await chargeUnrecordedBuildSessions(db);
+  if (r.charged || r.waiting) log.info(r, "late-charged builder sessions");
+};
+await boss.work("agents.charge", chargeSessions);
+await chargeSessions().catch((err) => {
+  captureError(err);
+  log.error({ err }, "charging builder sessions at start-up");
 });
 
 // M7: the morning report, weekly insights and the nightly Stripe comparison.

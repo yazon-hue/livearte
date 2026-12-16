@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { schema, type Executor } from "@livearte/db";
 import { PolicyError } from "../errors";
 import { costMillipence, evaluateBudget, fundedAiCapPence, projectAiCapPence, type Usage } from "../policy/budget";
@@ -248,10 +248,38 @@ export async function resumeAgent(db: Executor, agent: AgentName, actor: string)
     .where(and(eq(schema.escalations.dedupeKey, `agent_paused:${agent}`), eq(schema.escalations.status, "open")));
 }
 
+/**
+ * Builder sessions that finished (or failed, or were abandoned) but were never charged, e.g. when
+ * recording the run itself failed. Runs saved before sessions were linked are matched to the
+ * build they ran during. The Builder's budget only works if every session is counted.
+ */
+export async function unchargedBuildSessions(db: Executor, now = new Date()): Promise<{ sessionId: string; projectId: string }[]> {
+  const since = new Date(now.getTime() - 30 * 86_400_000);
+  const builds = await db
+    .select({ sessionId: schema.builds.sessionId, projectId: schema.builds.projectId, status: schema.builds.status, createdAt: schema.builds.createdAt })
+    .from(schema.builds)
+    .where(and(isNotNull(schema.builds.sessionId), gte(schema.builds.createdAt, since)));
+  if (builds.length === 0) return [];
+  const runs = await db
+    .select({ sessionId: schema.agentRuns.sessionId, projectId: schema.agentRuns.projectId, createdAt: schema.agentRuns.createdAt })
+    .from(schema.agentRuns)
+    .where(and(eq(schema.agentRuns.agent, "builder"), gte(schema.agentRuns.createdAt, since), inArray(schema.agentRuns.projectId, [...new Set(builds.map((b) => b.projectId))])));
+  const charged = new Set(runs.flatMap((r) => (r.sessionId ? [r.sessionId] : [])));
+  for (const r of runs.filter((x) => !x.sessionId)) {
+    const during = builds
+      .filter((b) => b.projectId === r.projectId && b.createdAt <= r.createdAt)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+    if (during) charged.add(during.sessionId!);
+  }
+  return builds
+    .filter((b) => b.status !== "running" && !charged.has(b.sessionId!))
+    .map((b) => ({ sessionId: b.sessionId!, projectId: b.projectId }));
+}
+
 /** Record one model call or session, priced at today's rates. Returns its cost in millipence. */
 export async function recordAgentRun(
   db: Executor,
-  run: { agent: AgentName; model: string; usage: Usage; outcome: string; taskId?: string; projectId?: string },
+  run: { agent: AgentName; model: string; usage: Usage; outcome: string; taskId?: string; projectId?: string; sessionId?: string },
 ): Promise<number> {
   const settings = await loadSettings(db);
   const cost = costMillipence(run.model, run.usage, settings.gbpPerUsd);
@@ -268,6 +296,9 @@ export async function recordAgentRun(
     runtimeSeconds: Math.ceil(run.usage.runtimeSeconds ?? 0),
     costMillipence: cost,
     outcome: run.outcome,
-  });
+    sessionId: run.sessionId ?? null,
+  })
+    // A session is charged once: the Builder and the catch-up sweep can't both record it.
+    .onConflictDoNothing({ target: schema.agentRuns.sessionId });
   return cost;
 }

@@ -2,7 +2,14 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema } from "@livearte/db";
 import {
+  abandonBuild,
   acceptQuote,
+  attachBuildSession,
+  buildMayRun,
+  holdProject,
+  recordAgentRun,
+  resumeProject,
+  unchargedBuildSessions,
   createProject,
   createQuote,
   EXAMPLE_BRIEF,
@@ -133,5 +140,61 @@ describe("delivery pipeline records", () => {
     const build = await startBuild(h.db, p, b.id, null, "agent:builder");
     await finishBuild(h.db, build.id, { ok: false, error: "npm install failed" }, "agent:builder");
     expect(await status(p)).toBe("escalated");
+  });
+});
+
+describe("spend can't slip past the budgets", () => {
+  async function building(): Promise<{ p: string; briefId: string }> {
+    const p = await paidProject();
+    const r = await saveRequirements(h.db, p, EXAMPLE_REQUIREMENTS, "portal:customer");
+    const b = await saveBrief(h.db, p, r.id, EXAMPLE_BRIEF, "agent:strategist");
+    return { p, briefId: b.id };
+  }
+  const buildTasks = async (p: string) => (await tasksFor(p)).filter((t) => t.type === TASK_TYPES.build);
+
+  it("a held project's queued build is skipped, and resuming queues exactly one", async () => {
+    const { p } = await building();
+    const [queued] = await buildTasks(p);
+    await holdProject(h.db, p, "owner:dashboard");
+    expect(await buildMayRun(h.db, p, queued!.id, "agent:builder")).toBe(false);
+
+    // The old task is still waiting, so resuming lets it run instead of adding a second.
+    await resumeProject(h.db, p, "building", "owner:dashboard");
+    expect(await buildMayRun(h.db, p, queued!.id, "agent:builder")).toBe(true);
+    expect(await buildTasks(p)).toHaveLength(1);
+
+    // Once that task is gone, resuming queues a fresh build.
+    await h.db.update(schema.tasks).set({ status: "dead_letter" }).where(eq(schema.tasks.id, queued!.id));
+    await holdProject(h.db, p, "owner:dashboard");
+    await resumeProject(h.db, p, "building", "owner:dashboard");
+    const after = await buildTasks(p);
+    expect(after).toHaveLength(2);
+    expect(after.filter((t) => t.status === "queued")).toHaveLength(1);
+  });
+
+  it("finds builder sessions that ran but were never charged, and charges each once", async () => {
+    const { p, briefId } = await building();
+    const mk = async (session: string) => {
+      const b = await startBuild(h.db, p, briefId, null, "agent:builder");
+      await attachBuildSession(h.db, b.id, session);
+      return b.id;
+    };
+    const s = `sesn_${p.slice(0, 8)}`;
+    await abandonBuild(h.db, await mk(`${s}_1`), "Failed query: insert into agent_runs", "agent:builder"); // never recorded
+    const b2 = await mk(`${s}_2`);
+    // Recorded before sessions were linked: matched to the build it ran during.
+    await recordAgentRun(h.db, { agent: "builder", model: "claude-opus-5-5", projectId: p, usage: { inputTokens: 10, outputTokens: 1 }, outcome: "session:satisfied" });
+    await abandonBuild(h.db, b2, "404 File not found", "agent:builder");
+    await abandonBuild(h.db, await mk(`${s}_3`), "x", "agent:builder");
+    await mk(`${s}_4`); // still running: not yet
+
+    expect((await unchargedBuildSessions(h.db)).filter((x) => x.projectId === p).map((x) => x.sessionId).sort()).toEqual([`${s}_1`, `${s}_3`]);
+
+    const usage = { inputTokens: 100, outputTokens: 10, runtimeSeconds: 600.4 };
+    await recordAgentRun(h.db, { agent: "builder", model: "claude-opus-5-5", projectId: p, sessionId: `${s}_1`, usage, outcome: "session:charged-late" });
+    await recordAgentRun(h.db, { agent: "builder", model: "claude-opus-5-5", projectId: p, sessionId: `${s}_1`, usage, outcome: "session:satisfied" });
+    const rows = await h.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.sessionId, `${s}_1`));
+    expect(rows).toHaveLength(1);
+    expect((await unchargedBuildSessions(h.db)).filter((x) => x.projectId === p).map((x) => x.sessionId)).toEqual([`${s}_3`]);
   });
 });

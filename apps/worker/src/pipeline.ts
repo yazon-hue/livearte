@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Db } from "@livearte/db";
 import {
+  buildMayRun,
   abandonBuild,
   abandonStaleBuilds,
   attachBuildSession,
@@ -117,6 +118,8 @@ export function pipelineHandlers(deps: PipelineDeps): Record<string, TaskHandler
       guardCredentials(db, task, async () => {
         const projectId = task.entityId!;
         const p = task.payload as { briefId: string; fixQaRunId?: string; revisionId?: string };
+        // Held or cancelled since it was queued: stop here, before anything is spent.
+        if (!(await buildMayRun(db, projectId, task.id, "agent:builder"))) return { skipped: true };
         // Storage holds the photos and keeps the result: without it, stop before spending anything.
         deps.store.ready?.();
         const inputs = await buildInputs(db, deps.store, projectId, p);
