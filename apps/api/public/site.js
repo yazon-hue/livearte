@@ -133,14 +133,23 @@ addEventListener("resize", fit);
 
 // ---------- Tilt and glow follow the pointer ----------
 const hero = $("hero"), tilt = $("tilt");
-const rest = () => { tilt.style.setProperty("--ry", paused || reduce ? "0deg" : "-4deg"); tilt.style.setProperty("--rx", paused || reduce ? "0deg" : "2deg"); };
+const rest = () => { tilt.classList.remove("following"); tilt.style.setProperty("--ry", paused || reduce ? "0deg" : "-4deg"); tilt.style.setProperty("--rx", paused || reduce ? "0deg" : "2deg"); };
+// The glow sits exactly under the pointer: one update per frame, moved with transform only.
+let follow = null, followRaf = 0;
+function applyFollow() {
+  followRaf = 0; if (!follow) return;
+  const { x, y, cx, cy } = follow;
+  hero.style.setProperty("--gx", `${x}px`); hero.style.setProperty("--gy", `${y}px`);
+  const s = $("stage").getBoundingClientRect();
+  const sx = (cx - (s.left + s.width / 2)) / s.width, sy = (cy - (s.top + s.height / 2)) / s.height;
+  tilt.style.setProperty("--ry", `${Math.max(-8, Math.min(8, sx * 8)).toFixed(2)}deg`); tilt.style.setProperty("--rx", `${Math.max(-6, Math.min(6, -sy * 6)).toFixed(2)}deg`);
+}
 hero.addEventListener("pointermove", (e) => {
   if (paused || reduce || e.pointerType !== "mouse") return;
   const r = hero.getBoundingClientRect();
-  hero.style.setProperty("--gx", `${((e.clientX - r.left) / r.width) * 100}%`); hero.style.setProperty("--gy", `${((e.clientY - r.top) / r.height) * 100}%`);
-  const s = $("stage").getBoundingClientRect();
-  const sx = (e.clientX - (s.left + s.width / 2)) / s.width, sy = (e.clientY - (s.top + s.height / 2)) / s.height;
-  tilt.style.setProperty("--ry", `${Math.max(-8, Math.min(8, sx * 8)).toFixed(2)}deg`); tilt.style.setProperty("--rx", `${Math.max(-6, Math.min(6, -sy * 6)).toFixed(2)}deg`);
+  follow = { x: e.clientX - r.left, y: e.clientY - r.top, cx: e.clientX, cy: e.clientY };
+  tilt.classList.add("following");
+  if (!followRaf) followRaf = requestAnimationFrame(applyFollow);
 });
 hero.addEventListener("pointerleave", rest);
 

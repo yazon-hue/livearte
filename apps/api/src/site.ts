@@ -180,7 +180,7 @@ ${o.body}
     </div>
   </div>
   <button class="pause" id="pause" type="button" aria-pressed="false">
-    <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 0h3v12H1zM6 0h3v12H6z" fill="currentColor"/></svg>
+    <svg width="7" height="8" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 0h3v12H1zM6 0h3v12H6z" fill="currentColor"/></svg>
     <span>Pause motion</span>
   </button>
 </main>
