@@ -36,6 +36,7 @@ import {
   type DomainRegistrar,
   type PagesDomains,
 } from "@livearte/integrations";
+import { describeUnfinished, unfinishedContent } from "@livearte/qa";
 import type { TaskHandler } from "./dispatcher";
 
 /** What aftercare needs from the outside world. Production wires the real services. */
@@ -129,6 +130,19 @@ export function aftercareHandlers(deps: AftercareDeps): Record<string, TaskHandl
         mkdirSync(join(dir, "site"));
         // Relative paths: GNU tar would read "C:\\..." as a remote host on Windows.
         execFileSync("tar", ["-xzf", "site.tar.gz", "-C", "site"], { cwd: dir });
+        // A preview may show photo spaces and [CLIENT TO SUPPLY] markers; a live site never does.
+        const unfinished = unfinishedContent(join(dir, "site"));
+        if (unfinished.length) {
+          const what = describeUnfinished(unfinished);
+          await raiseEscalation(db, {
+            kind: "site_unfinished",
+            summary: `Not published: build ${buildId} still has ${what}. Fill them with the customer's photos and details (or agreed stock photos), rebuild, then publish.`,
+            dedupeKey: `unfinished:${buildId}`,
+            entityType: "project",
+            entityId: projectId,
+          });
+          return { held: true, unfinished };
+        }
         const url = await deps.publish(join(dir, "site"), await pagesProject(db, projectId));
         const r = await markPublished(db, projectId, { buildId, url }, "agent:delivery");
         return { url, ...r };

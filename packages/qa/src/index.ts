@@ -10,3 +10,4 @@ export { runBrowserChecks, BROWSER_IMPLEMENTED, VIEWPORTS, type BrowserResult, t
 export { serveDir } from "./browser/serve";
 export { qaSite } from "./full";
 export { parsePage } from "./parse";
+export { unfinishedContent, describeUnfinished, type Unfinished } from "./unfinished";

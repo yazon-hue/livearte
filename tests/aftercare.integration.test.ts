@@ -1,4 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { schema } from "@livearte/db";
@@ -140,6 +144,56 @@ async function payBalanceAndPublish(c: Awaited<ReturnType<typeof inReview>>) {
   const [publish] = await tasks(c.projectId, TASK_TYPES.publish);
   return markPublished(h.db, c.projectId, { buildId: (publish!.payload as { buildId: string }).buildId, url: "https://la-test.pages.dev" }, "agent:delivery");
 }
+
+/** A stored site archive holding one index.html, as the publish step reads it. */
+function siteArchive(html: string): Uint8Array {
+  const dir = mkdtempSync(join(tmpdir(), "la-site-"));
+  try {
+    mkdirSync(join(dir, "site"));
+    writeFileSync(join(dir, "site", "index.html"), html);
+    execFileSync("tar", ["-czf", "site.tar.gz", "-C", "site", "."], { cwd: dir });
+    return new Uint8Array(readFileSync(join(dir, "site.tar.gz")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe("publishing", () => {
+  it("a site with photo spaces or [CLIENT TO SUPPLY] markers is held and you're told; a finished one goes live", async () => {
+    const c = await inReview();
+    await approveSite(h.db, c.projectId, "customer:portal");
+    const v = await quoteView(h.db, c.quoteId);
+    await applyPaymentEvent(
+      h.db,
+      { status: "succeeded", kind: "final", engagementId: c.engagementId, quoteId: c.quoteId, amountPence: v.totals.balancePence, expectedPence: v.totals.balancePence, providerRef: `pi_bal_hold_${c.projectId}` },
+      "webhook:stripe",
+    );
+    const [publish] = await tasks(c.projectId, TASK_TYPES.publish);
+    let archive = siteArchive('<h1>Plumber in Poole</h1><figure data-photo-slot="van"><figcaption>Your photo · the van</figcaption></figure><p>Gas Safe [CLIENT TO SUPPLY]</p>');
+    const published: string[] = [];
+    const deps: AftercareDeps = {
+      call: null as never,
+      store: { put: async () => {}, get: async () => archive },
+      publish: async (dir) => { published.push(readFileSync(join(dir, "index.html"), "utf8")); return "https://la-test.pages.dev"; },
+      registrar,
+      pages,
+      probe: async () => ({ ok: true }),
+    };
+    const handler = aftercareHandlers(deps)[TASK_TYPES.publish]!;
+
+    expect(await handler(publish as unknown as Task, { db: h.db } as never)).toMatchObject({ held: true });
+    expect(published).toHaveLength(0);
+    expect((await project(c.projectId)).wentLiveAt).toBeNull();
+    const held = (await openEscalations("site_unfinished")).filter((e) => e.entityId === c.projectId);
+    expect(held).toHaveLength(1);
+    expect(held[0]!.summary).toContain("1 photo space and 1 [CLIENT TO SUPPLY] marker on index.html");
+
+    archive = siteArchive("<h1>Plumber in Poole</h1><p>Gas Safe 123456</p>");
+    expect(await handler(publish as unknown as Task, { db: h.db } as never)).toMatchObject({ url: "https://la-test.pages.dev" });
+    expect(published).toHaveLength(1);
+    expect((await project(c.projectId)).wentLiveAt).toBeInstanceOf(Date);
+  });
+});
 
 describe("client review and revision rounds", () => {
   it("QA passing puts the site in front of the customer, with the package's rounds fixed at the start", async () => {

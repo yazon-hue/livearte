@@ -59,12 +59,37 @@ Every visual choice needs a reason you can point to: a van, a shopfront, a unifo
   - 3D blobs
   - AI-generated people standing in for a real business
 - **Consistency (I4).** When photos come from mixed sources, apply one treatment site-wide (one tint, duotone, monochrome or grade).
-- **Too few photos (I5).** With fewer than 3 usable real photos, design type-led (big type, colour blocks, the client's own marks) and send the client this shot list. Take each photo on a phone, in daylight, without flash:
+- **Too few photos (I5, I9).** Never leave a design empty because photos are missing, and never shrink it to text and colour blocks only. Design the page as if the photos exist, and put a **photo space** wherever a photo belongs:
+
+  ```html
+  <figure class="photo-space" data-photo-slot="finished-bathroom" style="aspect-ratio:4/3">
+    <figcaption>Your photo · a finished bathroom</figcaption>
+  </figure>
+  ```
+
+  ```css
+  .photo-space { display:grid; place-items:center; margin:0; background: var(--accent-soft); border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-1); }
+  .photo-space figcaption { font-size: .875rem; letter-spacing:.04em; color: var(--ink-muted); background: var(--paper); padding: 4px 10px; border-radius: 4px; }
+  ```
+
+  - Every space names the exact shot from the shot list below ("Your photo · Dan at work, face visible"). A space that just says "photo" fails I9.
+  - Give each space a fixed `aspect-ratio`, so the real photo drops in without moving the layout.
+  - The hero photo space takes the photo curtain from `motion-kit.md`, like a real photo.
+  - List every space in the hand-off, with the shot list, so the customer knows what to send.
+  - **A photo space never goes live.** The publish step refuses any site that still has one. Before launch each space is filled with the customer's own photo or, only if they agree they have none, a licensed stock photo (rules below).
+
+  The shot list. Take each photo on a phone, in daylight, without flash:
   1. The owner or team at work, face visible, with permission.
   2. The van, shopfront or premises from across the street.
   3. Three finished jobs or dishes, each shot straight on.
   4. Before and after pairs from the same spot (take the "before" before work starts).
   5. One detail shot that shows craft: pipework, plating, stitching.
+- **Stock photos (only when the customer has too few of their own).** Allowed only to fill photo spaces at launch, and only when the customer confirms they have no photo for that space.
+  - Sources: Unsplash or Pexels only (free commercial use, no credit needed). Keep the download page URL, photographer and date in `CREDITS.md`, never in the file name (I7).
+  - Subject: the work, the materials or the place (a radiator valve, copper pipe, a tiled bathroom, a street in their town). Never people standing in for the business or its customers, and never anything on the I2 cliché list.
+  - Treatment: the same grade, crop ratios and corners as the rest of the site (I4), so stock and real photos read as one set.
+  - Never on the About section or any "this is us" spot: those wait for a real photo.
+  - The customer's own photos replace stock as soon as they arrive.
 - **Before/after (I6).** Same framing and aspect ratio. A comparison slider must work by keyboard and have alt text for both states.
 - **Provenance (I7).** No stock-site or AI-tool names in file names or metadata, and no image reused across sections.
 - **Alt text (I8, blocker).** Describe what the image shows and why it matters ("Dan fitting a Worcester Bosch combi in a Headingley kitchen"). Use `alt=""` only for purely decorative images.

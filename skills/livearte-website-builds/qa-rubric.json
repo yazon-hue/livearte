@@ -1109,8 +1109,8 @@
       "category": "imagery",
       "severity": "standard",
       "method": "process",
-      "rule": "Low-photo fallback is typographic, not stock",
-      "test": "If <3 usable real photos exist, build a type/colour-led design and issue the shot list",
+      "rule": "Too few photos: photo spaces and a shot list, not a stripped-down design",
+      "test": "If <3 usable real photos exist, keep the full layout with labelled photo spaces (I9) and issue the shot list; stock photos only fill spaces at launch, with the customer’s agreement",
       "evidence": "Inferred",
       "sources": [
         {
@@ -1160,6 +1160,21 @@
         {
           "name": "W3C decision tree",
           "url": "https://w3.org/WAI/tutorials/images/decision-tree/"
+        }
+      ]
+    },
+    {
+      "id": "I9",
+      "category": "imagery",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Photo spaces say which photo goes there and never go live",
+      "test": "Where the customer has supplied too few photos, a preview may hold designed photo spaces (`data-photo-slot`), each labelled with the shot it needs (at least 3 words, e.g. \"Your photo · a finished bathroom\"). Unlabelled spaces fail. The publish step refuses any site that still has a photo space",
+      "evidence": "Livearte practice: the landing-page preview shows the customer where their photos go",
+      "sources": [
+        {
+          "name": "Livearte landing page preview",
+          "url": "https://livearte.co.uk/"
         }
       ]
     },

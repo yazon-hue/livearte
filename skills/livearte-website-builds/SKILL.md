@@ -13,7 +13,7 @@ A Livearte site has to pass one test: someone who knows the business would recog
 
 | File | What it is | When to read it |
 |---|---|---|
-| `qa-rubric.json` | All 124 rules, each with its pass/fail test, severity and how it is checked | Before you start; QA marks you against it |
+| `qa-rubric.json` | All 125 rules, each with its pass/fail test, severity and how it is checked | Before you start; QA marks you against it |
 | `references/rules.md` | The same rules as a readable table (generated from the rubric) | When you need a threshold |
 | `references/copywriting.md` | How to write the copy, with before/after examples | Before writing any words |
 | `references/visual-system.md` | Type, colour, layout, imagery and motion | Before the design contract |
@@ -44,6 +44,17 @@ Do the steps in order. Each step needs the one before it.
    - No Tailwind default palette, no shadcn defaults, and no animation libraries (M8).
    - Add the signature motion from `references/motion-kit.md`: the hero entrance, the photo curtain and the light-catch buttons on every site, plus the optional pointer glow and ambient layer where the sector suits them. Colour them from the client's tokens.
    - Mark the main call to action with `data-cta="primary"`.
+   - **Meet the preview standard.** The home page must look at least as finished as the live preview on livearte.co.uk for the same trade. A thin brief changes what the page *says*, never how finished it *looks*. As a minimum, the home page has:
+     - an asymmetric hero: the H1 naming the trade and area, one call to action, the phone number, one trust signal, and a large photo (or photo space) with the photo curtain
+     - a services section with each service numbered, named, described in a line from the brief and linked to its page, laid out as a list or an uneven grid, not three identical icon cards
+     - at least three photos or photo spaces across the page, each in a fixed aspect ratio
+     - one signature detail drawn from the business (a circular text badge with the CTA and trade, a big number such as years trading, the area drawn as a list of towns), set in the display face
+     - a "how it works" or "what happens next" strip (see `references/trade-playbook.md`)
+     - a proof section: reviews if there are any (R1), otherwise accreditations with their numbers, the guarantee and insurance
+     - an area section, an about-the-owner section with a portrait photo space if there's no portrait, and a contact section with the short form and the phone number
+     - at least three different section layouts and two background colours from the tokens, so the page has rhythm
+     - the motion kit's hero entrance, button light-catch and nav underline
+   - Leave out a section only when the brief gives nothing true for it, and say so in the hand-off. Missing photos never remove a section; they become photo spaces.
 7. **Check your own work**, then fix every failure before hand-off:
 
    ```

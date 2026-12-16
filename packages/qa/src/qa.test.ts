@@ -11,6 +11,7 @@ import { RUBRIC } from "./rubric";
 import { renderRulesDoc, RULES_DOC_PATH } from "./rules-doc";
 import { checkSite, IMPLEMENTED, PAGE_CHECKS } from "./run";
 import type { SiteContext } from "./types";
+import { describeUnfinished, unfinishedContent } from "./unfinished";
 
 const FIX = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 const proHtml = readFileSync(join(FIX, "pro", "plumber.html"), "utf8");
@@ -116,6 +117,7 @@ const MUTATIONS: [string, (h: string) => string][] = [
   ["N5", sub('<a class="call" href="tel:+441134960123">Call 0113 496 0123</a>', "")],
   ["I7", addBody('<img src="/img/shutterstock_123.jpg" alt="Boiler" width="10" height="10" loading="lazy">')],
   ["I8", addBody('<img src="/img/a.svg" alt="image" width="10" height="10" loading="lazy">')],
+  ["I9", addBody('<figure class="photo-space" data-photo-slot="x" style="aspect-ratio:4/3"><figcaption>Photo</figcaption></figure>')],
   ["P1", sub('fetchpriority="high"', 'loading="lazy"')],
   ["P2", sub('width="600" height="450" loading="lazy"', 'width="600" height="450"')],
   ["P3", sub('width="1200" height="900" ', "")],
@@ -195,6 +197,32 @@ describe("site-level and context behaviour", () => {
       expect(r.pages[0]!.findings).toContainEqual(expect.objectContaining({ ruleId: "C1", level: "fail", message: "Check crashed: boom" }));
     } finally {
       PAGE_CHECKS.C1 = original;
+    }
+  });
+});
+
+describe("photo spaces (I9)", () => {
+  it("a labelled photo space is a warning on a preview, not a failure", () => {
+    const html = proHtml.replace("</main>", '<figure class="photo-space" data-photo-slot="bathroom" style="aspect-ratio:4/3"><figcaption>Your photo · a finished bathroom</figcaption></figure></main>');
+    const i9 = run(html).pages[0]!.findings.filter((f) => f.ruleId === "I9");
+    expect(i9.map((f) => f.level)).toEqual(["warn"]);
+  });
+
+  it("the publish scan finds photo spaces and [CLIENT TO SUPPLY] markers on every page", () => {
+    const dir = mkdtempSync(join(tmpdir(), "la-unfinished-"));
+    try {
+      mkdirSync(join(dir, "about"));
+      writeFileSync(join(dir, "index.html"), '<figure data-photo-slot="a"><figcaption>Your photo · the van</figcaption></figure><figure data-photo-slot="b"></figure>');
+      writeFileSync(join(dir, "about", "index.html"), "<p>Gas Safe [CLIENT TO SUPPLY]</p>");
+      writeFileSync(join(dir, "contact.html"), "<p>All done</p>");
+      const found = unfinishedContent(dir).sort((a, b) => a.page.localeCompare(b.page));
+      expect(found).toEqual([
+        { page: "about/index.html", photoSpaces: 0, clientToSupply: 1 },
+        { page: "index.html", photoSpaces: 2, clientToSupply: 0 },
+      ]);
+      expect(describeUnfinished(found)).toBe("2 photo spaces and 1 [CLIENT TO SUPPLY] marker on about/index.html, index.html");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

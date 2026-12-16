@@ -237,6 +237,23 @@ export const altText: PageCheck = (page) => {
   return bad.length ? [{ ruleId: "I8", level: "fail", message: `${plural(bad.length, "image")} with missing or meaningless alt text`, evidence: bad.slice(0, 8) }] : [];
 };
 
+/**
+ * I9: a photo space (on a preview, where the customer hasn't supplied enough photos) says which
+ * photo goes there. Spaces are reported as a warning: the publish step refuses a site that still has any.
+ */
+export const photoSpaces: PageCheck = (page) => {
+  const spaces = page.$("[data-photo-slot]");
+  if (!spaces.length) return [];
+  const unnamed: string[] = [];
+  spaces.each((_, el) => {
+    const label = norm(page.$(el).text());
+    if (label.split(" ").filter(Boolean).length < 3) unnamed.push(label ? `"${label}"` : "(no label)");
+  });
+  const findings: Finding[] = [{ ruleId: "I9", level: "warn", message: `${plural(spaces.length, "photo space")} waiting for the customer's photos (must be filled before going live)` }];
+  if (unnamed.length) findings.push({ ruleId: "I9", level: "fail", message: "Photo space that doesn't say which photo goes there", evidence: unnamed.slice(0, 6) });
+  return findings;
+};
+
 function lcpCandidate(page: ParsedPage): Element | undefined {
   const hero = heroOf(page);
   const inHero = hero.find("img").toArray().filter((el) => !/logo/i.test(srcOf(page, el)));
@@ -519,6 +536,7 @@ export const MARKUP_CHECKS: Record<string, PageCheck> = {
   N5: headerPhone,
   I7: imageProvenance,
   I8: altText,
+  I9: photoSpaces,
   P1: lcpImage,
   P2: lazyBelowFold,
   P3: reservedSpace,

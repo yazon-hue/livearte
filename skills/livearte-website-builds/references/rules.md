@@ -2,7 +2,7 @@
 
 <!-- Generated from qa-rubric.json v1.1.0 by `pnpm skill:rules`. Edit the rubric, not this file. -->
 
-124 rules. **Blocker** rules stop launch on any failure. A page passes with zero blocker failures and at most 5 standard failures.
+125 rules. **Blocker** rules stop launch on any failure. A page passes with zero blocker failures and at most 5 standard failures.
 
 How each rule is checked:
 
@@ -117,10 +117,11 @@ How each rule is checked:
 | I2 | Banned generic imagery | Zero laptop-group, handshake, headset or hard-hats-over-blueprint stock; zero 3D blobs or abstract orbs | review | **blocker** |
 | I3 | No AI-generated people for a real business | Zero synthetic people in hero, team or testimonial imagery | review | **blocker** |
 | I4 | One consistent treatment for mixed-source images | Single tint, duotone, monochrome or grade applied site-wide | review | standard |
-| I5 | Low-photo fallback is typographic, not stock | If <3 usable real photos exist, build a type/colour-led design and issue the shot list | process | standard |
+| I5 | Too few photos: photo spaces and a shot list, not a stripped-down design | If <3 usable real photos exist, keep the full layout with labelled photo spaces (I9) and issue the shot list; stock photos only fill spaces at launch, with the customer’s agreement | process | standard |
 | I6 | Before/after pairs | Same framing and aspect ratio; slider keyboard-operable with alt text for both states | review | standard |
 | I7 | Provenance scan | Flag filenames/metadata containing shutterstock, unsplash, AdobeStock or C2PA AI markers; flag any image reused across sections | static | standard |
 | I8 | Alt text | Every `<img>` has `alt`; decorative uses `alt=""`; linked images without text have non-empty alt; no alt equal to filename, "image", "photo", "image of…" | static | **blocker** |
+| I9 | Photo spaces say which photo goes there and never go live | Where the customer has supplied too few photos, a preview may hold designed photo spaces (`data-photo-slot`), each labelled with the shot it needs (at least 3 words, e.g. "Your photo · a finished bathroom"). Unlabelled spaces fail. The publish step refuses any site that still has a photo space | static | standard |
 
 ## Performance
 

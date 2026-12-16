@@ -59,7 +59,7 @@ A panel in the brand colour lifts off the hero photo. This is the single animati
 }
 ```
 
-On a type-led site with no photo (I5), use the curtain on the hero's accent panel or illustration instead. Never use it on text.
+With no hero photo yet, the curtain lifts off the hero photo space (I9) the same way. Never use it on text.
 
 ## 3. Buttons that catch the light (every site)
 
