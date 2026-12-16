@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import formbody from "@fastify/formbody";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Db } from "@livearte/db";
-import { BUSINESS, listPriceBook, startFromWebsite, validateWebStart, ValidationError, WEB_TRADES, type PriceBookEntry, type Terms, type WebStartInput } from "@livearte/core";
+import { listPriceBook, startFromWebsite, validateWebStart, ValidationError, WEB_TRADES, type PriceBookEntry, type Terms, type WebStartInput } from "@livearte/core";
 import type { HumanCheck } from "@livearte/integrations";
 import { esc } from "./html";
 import { renderLegal } from "./portal";
@@ -97,7 +97,7 @@ ${o.turnstile ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api
 </header>
 ${o.body}
 <footer class="foot">
-  <span>Livearte, ${esc(BUSINESS.address)}. Full business details are in our <a href="/terms">terms</a>.</span>
+  <span>Livearte. Our full business details are in our <a href="/terms">terms</a>.</span>
   <span><a href="mailto:${esc(deps.contactEmail)}">${esc(deps.contactEmail)}</a> · <a href="/terms">Terms of business</a> · <a href="/privacy">Privacy notice</a></span>
 </footer>
 </body>

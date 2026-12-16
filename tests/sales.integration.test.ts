@@ -30,6 +30,11 @@ describe("price book", () => {
     ]);
   });
 
+  it("Sketch promises a live site in about five days, in the same place on the list (owner decision, 16 Dec 2026)", async () => {
+    const [sketch] = await listPriceBook(h.db, { kind: "package" });
+    expect(sketch!.inclusions).toEqual(["One custom-designed page", "Contact form", "Mobile-ready layout", "Live in about five days"]);
+  });
+
   it("Masterpiece has four revision rounds, plus a £15 domain add-on and a £29 care plan (owner decisions, 14 Dec 2026)", async () => {
     const book = await listPriceBook(h.db);
     const by = Object.fromEntries(book.map((p) => [p.code, p]));
