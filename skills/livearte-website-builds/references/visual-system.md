@@ -39,6 +39,9 @@ Every visual choice needs a reason you can point to: a van, a shopfront, a unifo
 
 ## Layout
 
+The measured values for trade sites (H1 sizes, palette structure, hero types, section order, buttons) are in `trade-design.md`.
+
+
 - **Hero (L1, blocker).** Never centred with a pill badge above the H1 and two equal buttons side by side.
 - **Cards (L2, L9):**
   - at most one row of 3+ identical icon cards per page

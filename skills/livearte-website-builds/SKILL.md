@@ -13,13 +13,14 @@ A Livearte site has to pass one test: someone who knows the business would recog
 
 | File | What it is | When to read it |
 |---|---|---|
-| `qa-rubric.json` | All 125 rules, each with its pass/fail test, severity and how it is checked | Before you start; QA marks you against it |
+| `qa-rubric.json` | All 126 rules, each with its pass/fail test, severity and how it is checked | Before you start; QA marks you against it |
 | `references/rules.md` | The same rules as a readable table (generated from the rubric) | When you need a threshold |
 | `references/copywriting.md` | How to write the copy, with before/after examples | Before writing any words |
 | `references/visual-system.md` | Type, colour, layout, imagery and motion | Before the design contract |
 | `references/motion-kit.md` | The signature effects every site gets (hero entrance, photo curtain, light-catch buttons, pointer glow, ambient layer), ready to copy and QA-safe | Before building the hero |
 | `references/conversion-and-trust.md` | CTAs, navigation, forms, legal text, reviews, local SEO | Before building pages |
 | `references/sectors.md` | What trades, restaurants and professional services must show | With the brief |
+| `references/trade-design.md` | Measured design values from good trade sites: type sizes, palette structure, hero types, section order, components, word budget | Before the design contract and the build |
 | `references/trade-playbook.md` | What the national trade firms do that small sites can copy honestly, what must never be copied, UK legal must-haves, and the tests before hand-off | Before writing copy for any trade |
 | `blocklists.json` | Words, fonts, palettes and markers that fail automatically | When the checker flags something |
 | `templates/DESIGN.md` | The per-client design contract | Fill it in before building |
@@ -44,7 +45,7 @@ Do the steps in order. Each step needs the one before it.
    - No Tailwind default palette, no shadcn defaults, and no animation libraries (M8).
    - Add the signature motion from `references/motion-kit.md`: the hero entrance, the photo curtain and the light-catch buttons on every site, plus the optional pointer glow and ambient layer where the sector suits them. Colour them from the client's tokens.
    - Mark the main call to action with `data-cta="primary"`.
-   - **Meet the preview standard.** The home page must look at least as finished as the live preview on livearte.co.uk for the same trade. A thin brief changes what the page *says*, never how finished it *looks*. As a minimum, the home page has:
+   - **Meet the preview standard.** The home page must look at least as finished as the live preview on livearte.co.uk for the same trade. Use the measured values in `references/trade-design.md` (type sizes, palette, hero type, section order, word budget). A thin brief changes what the page *says*, never how finished it *looks*. As a minimum, the home page has:
      - an asymmetric hero: the H1 naming the trade and area, one call to action, the phone number, one trust signal, and a large photo (or photo space) with the photo curtain
      - a services section with each service numbered, named, described in a line from the brief and linked to its page, laid out as a list or an uneven grid, not three identical icon cards
      - at least three photos or photo spaces across the page, each in a fixed aspect ratio
@@ -55,6 +56,7 @@ Do the steps in order. Each step needs the one before it.
      - at least three different section layouts and two background colours from the tokens, so the page has rhythm
      - the motion kit's hero entrance, button light-catch and nav underline
    - Leave out a section only when the brief gives nothing true for it, and say so in the hand-off. Missing photos never remove a section; they become photo spaces.
+   - **Say each thing once (C22).** Each fact has one home on the page; a thin brief means fewer, fuller sections, never the same lines restated. See `references/copywriting.md`.
 7. **Check your own work**, then fix every failure before hand-off:
 
    ```

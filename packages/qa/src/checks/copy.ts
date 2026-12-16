@@ -184,6 +184,37 @@ export const tone: PageCheck = (page) => {
   return findings;
 };
 
+/**
+ * C22: say each thing once. Padding a thin brief by repeating the same lines reads as a template.
+ * Fails when a line of body copy (3+ words) appears twice in the main content, when one price or
+ * "N years" figure appears more than twice, or when there are more than 3 call buttons in the main content.
+ */
+export const repetition: PageCheck = (page) => {
+  const { $ } = page;
+  const main = $("main").length ? $("main") : $("body");
+  const calls = main.find('a[href^="tel:"], [data-cta]');
+  const isCall = (el: Parameters<typeof $>[0]) => $(el).closest('a[href^="tel:"], [data-cta]').length > 0;
+  const lines = new Map<string, number>();
+  main.find("h1, h2, h3, h4, p, li, dt, dd, figcaption, blockquote, td").each((_, el) => {
+    if ($(el).find("p, li, h1, h2, h3, h4").length) return; // count leaf blocks only
+    if (isCall(el) || ($(el).find('a[href^="tel:"]').length && norm($(el).text()) === norm($(el).find('a[href^="tel:"]').text()))) return;
+    const line = norm($(el).text()).toLowerCase().replace(/[.,:;!?]+$/g, "").replace(/\s+/g, " ");
+    if (line.split(" ").length < 3) return;
+    lines.set(line, (lines.get(line) ?? 0) + 1);
+  });
+  const evidence = [...lines].filter(([, n]) => n > 1).map(([l, n]) => `"${l}" ×${n}`);
+  const text = straighten(norm(main.text()));
+  const figures = new Map<string, number>();
+  for (const m of text.matchAll(/£\s?\d(?:[\d,]*\d)?(?:\.\d{2})?|\b\d+\+? years?\b/gi)) {
+    const k = m[0].toLowerCase().replace(/\s/g, "");
+    figures.set(k, (figures.get(k) ?? 0) + 1);
+  }
+  evidence.push(...[...figures].filter(([, n]) => n > 2).map(([f, n]) => `${f} ×${n}`));
+  const callCount = new Set(calls.toArray()).size;
+  if (callCount > 3) evidence.push(`${callCount} call buttons in the main content (limit 3; the header and sticky bar don't count)`);
+  return evidence.length ? [{ ruleId: "C22", level: "fail", message: "The page repeats itself", evidence: evidence.slice(0, 8) }] : [];
+};
+
 export const COPY_CHECKS: Record<string, PageCheck> = {
   C1: lexicon,
   C2: sentencePatterns,
@@ -196,6 +227,7 @@ export const COPY_CHECKS: Record<string, PageCheck> = {
   C13: residue,
   C14: ukEnglish,
   C15: tone,
+  C22: repetition,
 };
 
 export type { SiteContext };

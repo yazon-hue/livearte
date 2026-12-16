@@ -280,6 +280,21 @@
       ]
     },
     {
+      "id": "C22",
+      "category": "copy",
+      "severity": "standard",
+      "method": "static",
+      "rule": "Say each thing once",
+      "test": "In the main content: no line of copy (3+ words) appears twice; no price or “N years” figure appears more than twice; at most 3 call buttons (the header and sticky mobile bar are extra). A thin brief means fewer, fuller sections, never the same facts restated",
+      "evidence": "Livearte owner review of a test build (16 Dec 2026): the response time appeared five times and the one price three times",
+      "sources": [
+        {
+          "name": "NN/g: How users read on the web",
+          "url": "https://www.nngroup.com/articles/how-users-read-on-the-web/"
+        }
+      ]
+    },
+    {
       "id": "T1",
       "category": "typography",
       "severity": "standard",
@@ -353,7 +368,7 @@
       "severity": "standard",
       "method": "browser",
       "rule": "Line height",
-      "test": "Body 1.3–1.6; h1/display 1.0–1.2",
+      "test": "Body 1.3–1.6; h1/display 1.0–1.2 (0.95 allowed at 64px and above)",
       "evidence": "Sourced, threshold inferred",
       "sources": [
         {

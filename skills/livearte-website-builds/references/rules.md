@@ -2,7 +2,7 @@
 
 <!-- Generated from qa-rubric.json v1.1.0 by `pnpm skill:rules`. Edit the rubric, not this file. -->
 
-125 rules. **Blocker** rules stop launch on any failure. A page passes with zero blocker failures and at most 5 standard failures.
+126 rules. **Blocker** rules stop launch on any failure. A page passes with zero blocker failures and at most 5 standard failures.
 
 How each rule is checked:
 
@@ -34,6 +34,7 @@ How each rule is checked:
 | C15 | Understated tone: no "!" in body copy, no hype superlatives | Zero occurrences | static | standard |
 | C16 | Industry fields present. Trades: accreditation + number, areas, response time, guarantee. Restaurants: cuisine, named dishes, hours, booking, allergen statement. Professional services: who they serve, pricing basis, professional body, key deadlines | Fail if any field is missing and not marked N/A in the brief | brief | standard |
 | C17 | Voice is built from at least 3 pieces of the owner's own words (writing samples or short answers to the voice questions) or a call transcript, not a tone adjective | Brief contains a voice profile before copy is generated | process | standard |
+| C22 | Say each thing once | In the main content: no line of copy (3+ words) appears twice; no price or “N years” figure appears more than twice; at most 3 call buttons (the header and sticky mobile bar are extra). A thin brief means fewer, fuller sections, never the same facts restated | static | standard |
 
 ## Typography
 
@@ -43,7 +44,7 @@ How each rule is checked:
 | T2 | Tier B fonts (Space Grotesk, Geist, Instrument Serif, Fraunces, Plus Jakarta Sans, Playfair Display, DM Sans, Manrope) only with a written brand rationale | Fail any Tier B hit without a rationale in DESIGN.md | static | standard |
 | T3 | Every declared font is actually loaded | No family in CSS falls back because it is missing | browser | standard |
 | T4 | Body size within Butterick's range | Computed body 16–20px | browser | standard |
-| T5 | Line height | Body 1.3–1.6; h1/display 1.0–1.2 | browser | standard |
+| T5 | Line height | Body 1.3–1.6; h1/display 1.0–1.2 (0.95 allowed at 64px and above) | browser | standard |
 | T6 | Line length | Paragraph `max-width` 45–75ch; hard fail >90ch | browser | standard |
 | T7 | Capitals are tracked and kept short | `letter-spacing` ≥0.05em wherever `text-transform: uppercase`; all-caps runs under one line | static | standard |
 | T8 | Strong hierarchy | Desktop h1:body size ratio ≥2.5; at least one weight pair in use differs by ≥300 | browser | standard |

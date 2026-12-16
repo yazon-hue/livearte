@@ -13,6 +13,17 @@ Generic copy is the loudest AI tell, and the easiest to avoid. Write as the owne
   - phrases they repeat
 - Take headline language from real reviews. If customers keep writing "turned up when he said he would", that is your proof point, in their words.
 
+## Say each thing once (C22)
+
+A thin brief tempts you to restate the same three facts in every section. Customers notice at once, and it makes a £950 site look like a template.
+
+- **Each fact has one home.** The response time lives in the hero's trust line *or* the "what happens next" strip, not in both, and never as a line on its own after every section. Years trading lives in the about section. A price lives in the pricing block.
+- **The hero may preview, once.** The hero can mention one or two facts briefly; their sections then add detail (how the price is worked out, what's included, which towns), never the same sentence again.
+- **No line of copy appears twice on a page.** No price or "N years" figure appears more than twice.
+- **Call buttons:** at most 3 in the main content (hero, mid-page, contact section). The header button and the sticky mobile bar are extra. The bare phone number and a "Call" button next to each other count as one.
+- **When the brief is thin, write fewer, fuller sections.** Expand a fact with true detail from the brief (what the boiler service involves, which brands, what the guarantee covers), or leave the section out and list what's missing in the hand-off. Never pad.
+- **Every sentence must be complete and make sense.** Read every page aloud before hand-off. A sentence with a missing word ("The shows how a job is booked") is a broken site.
+
 ## Tests every page must pass
 
 | Test | How |
