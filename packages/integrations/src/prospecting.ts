@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import { MissingIntegrationError } from "./cloudflare";
+import { IntegrationRejectedError, MissingIntegrationError } from "./cloudflare";
 
 /**
  * Prospect research sources (M6): Google Places (finding businesses), Companies House (who they
@@ -126,6 +126,7 @@ export function companiesHouse(fetchImpl: typeof fetch = fetch): CompaniesHouseA
       if (!/^[A-Z0-9]{8}$/.test(n)) return null;
       const res = await fetchImpl(`https://api.company-information.service.gov.uk/company/${n}`, { headers: { authorization: auth }, signal: AbortSignal.timeout(15_000) });
       if (res.status === 404) return null;
+      if (res.status === 401 || res.status === 403) throw new IntegrationRejectedError("COMPANIES_HOUSE_API_KEY", "Companies House", res.status);
       if (!res.ok) throw new Error(`Companies House ${res.status}`);
       const b = (await res.json()) as {
         company_number: string;

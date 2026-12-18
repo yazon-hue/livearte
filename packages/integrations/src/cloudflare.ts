@@ -12,6 +12,14 @@ export class MissingIntegrationError extends Error {
   }
 }
 
+/** A key is set but the service turned it down (401 or 403): retrying won't help until the key is replaced. */
+export class IntegrationRejectedError extends Error {
+  constructor(readonly variable: string, readonly service: string, readonly status: number) {
+    super(`${service} rejected ${variable} (HTTP ${status}): replace the key on the worker`);
+    this.name = "IntegrationRejectedError";
+  }
+}
+
 /** Cloudflare Pages project name for a client: lowercase letters, digits and dashes, at most 58 characters. */
 export function pagesProjectName(tradingName: string, projectId: string): string {
   const base = tradingName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "site";

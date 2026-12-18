@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { companiesHouse, distanceKm, googlePlaces, pageSpeed, parseSite, robotsBlocksAll, visitSite } from "./prospecting";
 import { stannpLetters } from "./outreach";
+import { IntegrationRejectedError } from "./cloudflare";
 
 const PAGE = `<!doctype html><html><head><title>Smith Plumbing | Poole heating engineers</title>
 <meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
@@ -114,6 +115,14 @@ describe("outside services, with recorded requests and no network", () => {
     expect(auth).toBe(`Basic ${Buffer.from("ch-key:").toString("base64")}`);
     expect(await ch.profile("00000000")).toBeNull();
     expect(await ch.profile("not a number")).toBeNull();
+  });
+
+  it("Companies House: a turned-down key is its own error, naming the key to replace", async () => {
+    process.env.COMPANIES_HOUSE_API_KEY = "bad-key";
+    const ch = companiesHouse((async () => new Response("", { status: 401 })) as typeof fetch);
+    const err = await ch.profile("12345678").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(IntegrationRejectedError);
+    expect(err).toMatchObject({ variable: "COMPANIES_HOUSE_API_KEY", status: 401 });
   });
 
   it("PageSpeed: score out of 100, and null rather than a guess when it fails", async () => {

@@ -3,7 +3,7 @@ import { schema, type Db, type Executor } from "@livearte/db";
 import { assertTransition, MAX_QA_LOOPS, PROJECT_SLA_MINUTES, type ProjectStatus } from "../machines";
 import { NotFoundError, PolicyError } from "../errors";
 import { audit } from "../ops/audit";
-import { raiseEscalation } from "../ops/escalations";
+import { raiseEscalation, resolveEscalation } from "../ops/escalations";
 import { evaluateEngagement } from "./commercial";
 
 export async function createProject(db: Executor, engagementId: string, actor: string): Promise<string> {
@@ -105,6 +105,17 @@ export async function escalateStuckProjects(db: Db): Promise<number> {
       });
       if (created) count++;
     }
+  }
+  // A project that has since moved on no longer needs the alert: close it so it doesn't sit open.
+  const open = await db
+    .select({ key: schema.escalations.dedupeKey, projectId: schema.escalations.entityId })
+    .from(schema.escalations)
+    .where(and(eq(schema.escalations.kind, "project_stuck"), eq(schema.escalations.status, "open")));
+  for (const e of open) {
+    const status = e.key.split(":stuck:")[1];
+    if (!e.projectId || !status) continue;
+    const [p] = await db.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, e.projectId));
+    if (!p || p.status !== status) await resolveEscalation(db, e.key);
   }
   return count;
 }

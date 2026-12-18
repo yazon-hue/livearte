@@ -351,8 +351,15 @@ describe("care plan", () => {
     await payBalanceAndPublish(c);
     await expect(requestRevision(h.db, c.projectId, { changes: "New prices", source: "portal" }, "c")).rejects.toBeInstanceOf(ValidationError);
 
+    // Stripe often sends the first invoice before the plan is recorded: that must not be lost.
+    // It fails (so the webhook answers 500 and Stripe resends it), then records on the resend.
+    const early = { type: "invoice_paid" as const, providerRef: `sub_${n}`, invoiceRef: `in_first_${n}`, amountPence: 2_900 };
+    await expect(applySubscriptionEvent(h.db, early, "webhook:stripe")).rejects.toThrow(/isn't recorded yet/);
     await applySubscriptionEvent(h.db, { type: "started", providerRef: `sub_${n}`, engagementId: c.engagementId, projectId: c.projectId, planCode: "care", pricePence: 2_900 }, "webhook:stripe");
     expect(await outboxKinds(c.projectId)).toContain("email.care_started");
+    await applySubscriptionEvent(h.db, early, "webhook:stripe");
+    const [firstMonth] = await h.db.select().from(schema.payments).where(eq(schema.payments.providerRef, `in_first_${n}`));
+    expect(firstMonth).toMatchObject({ kind: "recurring", status: "succeeded", amountPence: 2_900 });
 
     const first = await requestRevision(h.db, c.projectId, { changes: "New prices", source: "portal" }, "c");
     expect(first).toMatchObject({ outcome: "building", round: null });

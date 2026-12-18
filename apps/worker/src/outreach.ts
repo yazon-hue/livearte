@@ -28,6 +28,7 @@ import {
   prospectsToDraft,
   quickClassify,
   raiseEscalation,
+  resolveEscalation,
   recordApiCall,
   recordDiscoveredPlace,
   recordInbound,
@@ -45,6 +46,7 @@ import {
   companiesHouse,
   distanceKm,
   googlePlaces,
+  IntegrationRejectedError,
   MissingIntegrationError,
   outreachInbox,
   outreachMailer,
@@ -126,6 +128,30 @@ async function needs<T>(db: Db, what: string, fn: () => Promise<T>): Promise<T |
   }
 }
 
+/**
+ * A key the service turns down becomes one owner alert (per key), not a new error each time.
+ * The task still fails and retries with backoff, so the waiting work carries on once the key is fixed,
+ * and the first lookup that works closes the alert.
+ */
+async function rejectedKeyAlert<T>(db: Db, variable: string, fn: () => Promise<T>): Promise<T> {
+  let result: T;
+  try {
+    result = await fn();
+  } catch (err) {
+    if (err instanceof IntegrationRejectedError) {
+      await raiseEscalation(db, {
+        kind: "credential_rejected",
+        summary: `${err.service} is turning down ${err.variable} (HTTP ${err.status}), so prospect research is waiting. Copy the key again from the ${err.service} developer site and paste it into ${err.variable} on the Railway worker, with no quotes or spaces. Waiting research retries by itself once it works.`,
+        dedupeKey: `credential-rejected:${err.variable}`,
+      });
+    }
+    throw err;
+  }
+  // The key works again: close the alert so it doesn't sit open.
+  await resolveEscalation(db, `credential-rejected:${variable}`);
+  return result;
+}
+
 /* ───────────────────────────── Discovery (daily) ───────────────────────────── */
 
 /**
@@ -188,7 +214,7 @@ export async function researchAccount(db: Db, deps: OutreachDeps, accountId: str
     let company = null;
     if (v.facts?.companyNumber) {
       const ch = await needs(db, "Checking companies on Companies House (which decides who may be emailed)", async () => deps.companies());
-      if (ch) company = await ch.profile(v.facts.companyNumber);
+      if (ch) company = await rejectedKeyAlert(db, "COMPANIES_HOUSE_API_KEY", () => ch.profile(v.facts!.companyNumber!));
     }
     result = {
       audit: {

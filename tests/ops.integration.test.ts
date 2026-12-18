@@ -245,6 +245,12 @@ describe("watchdog: nothing stays stuck", () => {
     expect(await escalateStuckProjects(h.db)).toBeGreaterThanOrEqual(1);
     expect(await escalateStuckProjects(h.db)).toBe(0);
     expect(await openEscalations(`project:${p}:stuck:qa`)).toHaveLength(1);
+    // Once the project moves on, the next sweep closes the alert by itself.
+    await h.db.execute(sql`alter table projects disable trigger projects_guard`);
+    await h.db.update(schema.projects).set({ status: "client_review", statusChangedAt: sql`now()` }).where(eq(schema.projects.id, p));
+    await h.db.execute(sql`alter table projects enable trigger projects_guard`);
+    await escalateStuckProjects(h.db);
+    expect(await openEscalations(`project:${p}:stuck:qa`)).toHaveLength(0);
   });
 
   it("escalations are deduplicated while open", async () => {

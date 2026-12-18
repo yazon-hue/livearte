@@ -54,7 +54,11 @@ export async function applySubscriptionEvent(db: Db, ev: SubscriptionEvent, acto
   }
 
   const [sub] = await db.select().from(schema.subscriptions).where(eq(schema.subscriptions.providerRef, ev.providerRef));
-  if (!sub) return { outcome: "unknown_subscription" };
+  // Stripe often sends the first invoice (and updates) before checkout.session.completed has
+  // recorded the plan. Failing here makes the webhook answer 500, so Stripe sends it again a few
+  // minutes later, once the plan exists; recording a payment twice is harmless. Returning quietly
+  // would lose the first month's payment for good.
+  if (!sub) throw new Error(`Care plan ${ev.providerRef} isn't recorded yet; Stripe will resend this ${ev.type} event`);
 
   if (ev.type === "updated") {
     await db

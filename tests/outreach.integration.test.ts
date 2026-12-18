@@ -25,7 +25,7 @@ import {
   writeOutreachSetting,
 } from "@livearte/core";
 import { scripted } from "../packages/agents/src/testing";
-import type { MailboxMessage, SiteVisit } from "@livearte/integrations";
+import { IntegrationRejectedError, type MailboxMessage, type SiteVisit } from "@livearte/integrations";
 import { draftFor, researchAccount, runDiscovery, runInboxPoll, runOutreachPlan, runOutreachWindow, type OutreachDeps } from "../apps/worker/src/outreach";
 import { buildServer } from "../apps/api/src/server";
 import { freshDb } from "./helpers";
@@ -173,6 +173,18 @@ describe("finding businesses", () => {
     expect((await runDiscovery(h.db, deps())).added).toBe(0);
   });
 
+  it("a Companies House key that's turned down raises one alert, keeps the research waiting, and the alert closes once a lookup works", async () => {
+    const rejecting: OutreachDeps = { ...deps(), companies: () => ({ profile: async () => { throw new IntegrationRejectedError("COMPANIES_HOUSE_API_KEY", "Companies House", 401); } }) };
+    const smith = await acc("P1");
+    for (let i = 0; i < 3; i++) await expect(researchAccount(h.db, rejecting, smith.id)).rejects.toBeInstanceOf(IntegrationRejectedError);
+    const alerts = await h.db.select().from(schema.escalations).where(eq(schema.escalations.dedupeKey, "credential-rejected:COMPANIES_HOUSE_API_KEY"));
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ status: "open", kind: "credential_rejected" });
+    expect(alerts[0]!.summary).toMatch(/Railway worker/);
+    // Nothing was recorded, so the retry researches them properly once the key works.
+    expect(await acc("P1")).toMatchObject({ prospectStatus: "discovered" });
+  });
+
   it("research decides, by code, who may be contacted and how", async () => {
     for (const p of ["P1", "P3", "P4", "P6"]) await researchAccount(h.db, deps(), (await acc(p)).id);
     const smith = await acc("P1");
@@ -185,6 +197,11 @@ describe("finding businesses", () => {
     // Their published addresses are kept as contacts; the Gmail one can never be emailed (PECR).
     const contacts = await h.db.select().from(schema.contacts).where(eq(schema.contacts.accountId, smith.id));
     expect(contacts.map((c) => c.email).sort()).toEqual(["info@smithplumbing.co.uk", "smith.plumbing@gmail.com"]);
+  });
+
+  it("the first lookup that works closes the rejected-key alert", async () => {
+    const [alert] = await h.db.select().from(schema.escalations).where(eq(schema.escalations.dedupeKey, "credential-rejected:COMPANIES_HOUSE_API_KEY"));
+    expect(alert).toMatchObject({ status: "resolved" });
   });
 });
 
