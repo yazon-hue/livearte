@@ -20,6 +20,7 @@ A Livearte site has to pass one test: someone who knows the business would recog
 | `references/motion-kit.md` | The signature effects every site gets (hero entrance, photo curtain, light-catch buttons, pointer glow, ambient layer), ready to copy and QA-safe | Before building the hero |
 | `references/conversion-and-trust.md` | CTAs, navigation, forms, legal text, reviews, local SEO | Before building pages |
 | `references/sectors.md` | What trades, restaurants and professional services must show | With the brief |
+| `references/house-benchmark.md` | LP Drainage (lpdrainage.co.uk), a site Livearte built: the minimum finish every site must reach, with its page order, measured design system, why it works and where to beat it | Before the design contract, and again before hand-off |
 | `references/trade-design.md` | Measured design values from good trade sites: type sizes, palette structure, hero types, section order, components, word budget | Before the design contract and the build |
 | `references/trade-playbook.md` | What the national trade firms do that small sites can copy honestly, what must never be copied, UK legal must-haves, and the tests before hand-off | Before writing copy for any trade |
 | `blocklists.json` | Words, fonts, palettes and markers that fail automatically | When the checker flags something |
@@ -45,7 +46,7 @@ Do the steps in order. Each step needs the one before it.
    - No Tailwind default palette, no shadcn defaults, and no animation libraries (M8).
    - Add the signature motion from `references/motion-kit.md`: the hero entrance, the photo curtain and the light-catch buttons on every site, plus the optional pointer glow and ambient layer where the sector suits them. Colour them from the client's tokens.
    - Mark the main call to action with `data-cta="primary"`.
-   - **Meet the preview standard.** The home page must look at least as finished as the live preview on livearte.co.uk for the same trade. Use the measured values in `references/trade-design.md` (type sizes, palette, hero type, section order, word budget). A thin brief changes what the page *says*, never how finished it *looks*. As a minimum, the home page has:
+   - **Meet the preview standard.** The home page must look at least as finished as LP Drainage, Livearte's house benchmark (`references/house-benchmark.md`), and the live preview on livearte.co.uk for the same trade, and should beat LP Drainage on the points that file lists. Use the measured values in `references/trade-design.md` (type sizes, palette, hero type, section order, word budget). A thin brief changes what the page *says*, never how finished it *looks*. As a minimum, the home page has:
      - an asymmetric hero: the H1 naming the trade and area, one call to action, the phone number, one trust signal, and a large photo (or photo space) with the photo curtain
      - a services section with each service numbered, named, described in a line from the brief and linked to its page, laid out as a list or an uneven grid, not three identical icon cards
      - at least three photos or photo spaces across the page, each in a fixed aspect ratio
@@ -54,6 +55,8 @@ Do the steps in order. Each step needs the one before it.
      - a proof section: reviews if there are any (R1), otherwise accreditations with their numbers, the guarantee and insurance
      - an area section, an about-the-owner section with a portrait photo space if there's no portrait, and a contact section with the short form and the phone number
      - at least three different section layouts and two background colours from the tokens, so the page has rhythm
+     - for trades that take urgent or emergency work, an urgent-job box: a dark card that speaks to someone with the problem now, with the main number large and one practical tip (as LP Drainage's "Got a blocked drain right now?")
+     - a promise strip under the hero: up to four promises, each with its condition ("Free quotes · Price agreed before we start")
      - the motion kit's hero entrance, button light-catch and nav underline
    - Leave out a section only when the brief gives nothing true for it, and say so in the hand-off. Missing photos never remove a section; they become photo spaces.
    - **Say each thing once (C22).** Each fact has one home on the page; a thin brief means fewer, fuller sections, never the same lines restated. See `references/copywriting.md`.
@@ -62,6 +65,8 @@ Do the steps in order. Each step needs the one before it.
    ```
    pnpm --filter @livearte/qa check dist --context brief-context.json
    ```
+
+   Then look at the home page at 1440px and 375px next to `references/house-benchmark.md`. If any part looks emptier, flatter or more generic than the matching part of LP Drainage, fix it, and say in the hand-off where the site beats it.
 
 8. **Hand off to QA.** Include:
    - the checker report
