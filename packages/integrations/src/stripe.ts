@@ -239,7 +239,9 @@ export function stripeLedger(client: () => Stripe = stripe) {
         out.push({ ref: pi.id, amountPence: pi.amount_received, status, createdAt: new Date(pi.created * 1000) });
       }
       for await (const inv of client().invoices.list({ created, status: "paid", limit: 100 })) {
-        if (!inv.id) continue;
+        // Only Livearte's care plans: the same test the webhook uses. Anything else in the account
+        // (a Stripe CLI test fixture, an invoice made by hand) is never recorded here, so it isn't compared.
+        if (!inv.id || inv.parent?.subscription_details?.metadata?.kind !== "care") continue;
         out.push({ ref: inv.id, amountPence: inv.amount_paid, status: "succeeded", createdAt: new Date(inv.created * 1000) });
       }
       return out;
